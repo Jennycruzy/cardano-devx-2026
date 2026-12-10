@@ -1,3 +1,4 @@
+use aiken/collection/list
 use aiken/fuzz
 use aiken/interval
 use aiken/primitive/bytearray
@@ -13,8 +14,8 @@ use standing_answer/mock.{
 }
 use standing_answer/rules.{fee_of, validate_ask, validate_burn}
 use standing_answer/types.{
-  Answer, AnswerDatum, Answered, CancelAsk, Final,
-  FinaliseUnchallenged, Question, Terms, Unchallenged, Void, Yes,
+  Answer, AnswerDatum, Answered, CancelAsk, Final, FinaliseUnchallenged,
+  Question, Terms, Unchallenged, Void, Yes,
 }
 
 // ----------------------------------------------------------------- helpers
@@ -1121,4 +1122,183 @@ test prop_answer_continuation_value_is_exact(
     outputs: [question_output(answered_datum(upper), lovelace)],
   }
   do_answer(tx) == ( delta == 0 )
+}
+
+// ------------------------------------------------- more spend-side checks
+
+test answer_at_the_event_time_works() {
+  let tx = answer_tx()
+  do_answer(
+    Transaction {
+      ..tx,
+      validity_range: interval.between(event_time, event_time + 600_000),
+    },
+  )
+}
+
+test answer_at_the_deadline_works() {
+  let tx = answer_tx()
+  let datum = answered_datum(answer_by)
+  do_answer(
+    Transaction {
+      ..tx,
+      validity_range: interval.between(event_time + 1000, answer_by),
+      outputs: [only_output(tx) |> with_datum(datum)],
+    },
+  )
+}
+
+test answer_by_an_unpayable_address_fails() fail {
+  let who = address.Address {
+    payment_credential: address.VerificationKey(#"01"),
+    stake_credential: None,
+  }
+  let upper = event_time + 600_000
+  let datum = AnswerDatum {
+    ..open_datum(),
+    state: Answered { answer: Yes, answerer: who, at: upper, evidence_url: "e" },
+  }
+  let tx = answer_tx()
+  validate_spend(
+    Answer { answer: Yes, answerer: who, evidence_url: "e" },
+    Transaction { ..tx, outputs: [only_output(tx) |> with_datum(datum)] },
+    question_ref(),
+  )
+}
+
+test answer_continuation_without_a_datum_fails() fail {
+  let tx = answer_tx()
+  do_answer(
+    Transaction {
+      ..tx,
+      outputs: [Output { ..only_output(tx), datum: transaction.NoDatum }],
+    },
+  )
+}
+
+test answer_continuation_with_a_datum_hash_fails() fail {
+  let tx = answer_tx()
+  do_answer(
+    Transaction {
+      ..tx,
+      outputs: [
+        Output { ..only_output(tx), datum: transaction.DatumHash(#"aa") },
+      ],
+    },
+  )
+}
+
+test question_input_with_a_datum_hash_fails() fail {
+  let tx = answer_tx()
+  expect [input] = tx.inputs
+  do_answer(
+    Transaction {
+      ..tx,
+      inputs: [
+        transaction.Input {
+          ..input,
+          output: Output { ..input.output, datum: transaction.DatumHash(#"aa") },
+        },
+      ],
+    },
+  )
+}
+
+test question_input_holding_two_question_tokens_fails() fail {
+  let tx = answer_tx()
+  expect [input] = tx.inputs
+  do_answer(
+    Transaction {
+      ..tx,
+      inputs: [
+        transaction.Input {
+          ..input,
+          output: Output {
+            ..input.output,
+            value: input.output.value |> add(policy, "second", 1),
+          },
+        },
+      ],
+    },
+  )
+}
+
+test answer_found_by_token_not_by_position() {
+  let tx = answer_tx()
+  do_answer(
+    Transaction {
+      ..tx,
+      outputs: [mock.payout(other_person(), 5_000_000), only_output(tx)],
+    },
+  )
+}
+
+test fee_just_below_the_minimum_fails() fail {
+  // 1.1 ADA fee is below the smallest tagged output.
+  let t = Terms { ..terms(), fee_bps: 11 }
+  let q = Question { ..question(), reward: 100_000_000 }
+  let d = AnswerDatum { question: q, terms: t, state: types.Open }
+  ask(
+    Transaction {
+      ..ask_tx(),
+      reference_inputs: [mock.settings_input_with(t)],
+      outputs: [question_output(d, 100_000_000 + record_ada)],
+    },
+  )
+}
+
+test fee_at_the_minimum_works() {
+  // 1.2 ADA fee on a 100 ADA reward.
+  let t = Terms { ..terms(), fee_bps: 120 }
+  let q = Question { ..question(), reward: 100_000_000 }
+  let d = AnswerDatum { question: q, terms: t, state: types.Open }
+  ask(
+    Transaction {
+      ..ask_tx(),
+      reference_inputs: [mock.settings_input_with(t)],
+      outputs: [question_output(d, 100_000_000 + record_ada)],
+    },
+  )
+}
+
+fn other_question_output(
+  lovelace: Int,
+  datum: AnswerDatum,
+  token: ByteArray,
+) -> Output {
+  Output {
+    ..question_output(datum, lovelace),
+    value: from_lovelace(lovelace) |> add(policy, token, 1),
+  }
+}
+
+test two_real_questions_sharing_one_payout_fail() fail {
+  // Two questions settle in one transaction and the only payouts are those of
+  // the first. The second question's validator must refuse; both run.
+  let second_name = "second question"
+  let second_ref = ref(2)
+  let tx = finalise_tx()
+  expect [first_input] = tx.inputs
+  let second_input = transaction.Input {
+    output_reference: second_ref,
+    output: other_question_output(
+      reward + record_ada + bond,
+      answered_datum(answered_at()),
+      second_name,
+    ),
+  }
+  let both = Transaction {
+    ..tx,
+    inputs: [first_input, second_input],
+    outputs: [
+      question_output(final_datum(), record_ada),
+      other_question_output(record_ada, final_datum(), second_name),
+      ..list.drop(tx.outputs, 1)
+    ],
+  }
+  validate_spend(FinaliseUnchallenged, both, question_ref()) && validate_spend(
+    FinaliseUnchallenged,
+    both,
+    second_ref,
+  )
 }
