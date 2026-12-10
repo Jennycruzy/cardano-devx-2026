@@ -5,7 +5,7 @@ import { assertTimingFits, LOCAL_TIMING, nowOf, PUBLIC_TIMING, type ProtocolCont
 const ctxAt = (chainSeconds: number, timing = PUBLIC_TIMING) =>
   ({
     timing,
-    fetcher: { fetchBlockInfo: async () => ({ time: chainSeconds }) },
+    fetcher: { get: async () => ({ time: chainSeconds }) },
   }) as unknown as ProtocolContext;
 
 describe("transaction lifetimes", () => {
