@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { assertTermsNameOurEffects } from "./deploy.js";
+import type { IFetcher } from "@meshsdk/core";
+
+import { assertEffectsRegistered, assertTermsNameOurEffects } from "./deploy.js";
 import type { Terms } from "./data.js";
 import { deriveScripts, type ProtocolParams } from "./scripts.js";
 
@@ -34,5 +36,57 @@ describe("terms and effects", () => {
     expect(() =>
       assertTermsNameOurEffects({ ...terms, effectYes: terms.effectNo, effectNo: terms.effectYes }, scripts),
     ).toThrow();
+  });
+});
+
+describe("effect registration check", () => {
+  const scripts = deriveScripts(params);
+  const quick = { attempts: 3, delayMs: 1 };
+  const fetcherOf = (fetchAccountInfo: () => Promise<unknown>, fetchTxInfo?: () => Promise<unknown>) =>
+    ({ fetchAccountInfo, fetchTxInfo: fetchTxInfo ?? (async () => ({ hash: "tx" })) }) as unknown as IFetcher;
+
+  it("passes when every credential is active", async () => {
+    await expect(
+      assertEffectsRegistered(fetcherOf(async () => ({ active: true })), 0, scripts, "tx", quick),
+    ).resolves.toBeUndefined();
+  });
+
+  it("fails when the account is not found, after asking again", async () => {
+    let calls = 0;
+    const fetcher = fetcherOf(async () => {
+      calls++;
+      throw new Error("404 Not Found");
+    });
+    await expect(assertEffectsRegistered(fetcher, 0, scripts, "tx", quick)).rejects.toThrow(/not registered/);
+    expect(calls).toBe(3);
+  });
+
+  it("waits for a registration that lands late", async () => {
+    let calls = 0;
+    // each credential shows up on its third look
+    await expect(
+      assertEffectsRegistered(fetcherOf(async () => ({ active: ++calls % 3 === 0 })), 0, scripts, "tx", quick),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertEffectsRegistered(fetcherOf(async () => ({ active: ++calls % 4 === 0 })), 0, scripts, "tx", quick),
+    ).rejects.toThrow(/not registered/);
+  });
+
+  it("fails on any other error", async () => {
+    const fetcher = fetcherOf(async () => {
+      throw new Error("connection reset");
+    });
+    await expect(assertEffectsRegistered(fetcher, 0, scripts, "tx", quick)).rejects.toThrow(/connection reset/);
+  });
+
+  it("excuses only a provider that says it has no stake accounts, and then wants the registration on chain", async () => {
+    const unsupported = async () => {
+      throw new Error("unsupported");
+    };
+    await expect(assertEffectsRegistered(fetcherOf(unsupported), 0, scripts, "tx", quick)).resolves.toBeUndefined();
+    const missing = async () => {
+      throw new Error("404 not found");
+    };
+    await expect(assertEffectsRegistered(fetcherOf(unsupported, missing), 0, scripts, "tx", quick)).rejects.toThrow(/not on chain/);
   });
 });

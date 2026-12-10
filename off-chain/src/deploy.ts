@@ -84,26 +84,59 @@ export function assertTermsNameOurEffects(terms: Terms, scripts: ProtocolScripts
   }
 }
 
+const UNSUPPORTED = /unsupported|not supported|not implemented/i;
+const NOT_FOUND = /404|not found|not registered/i;
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 /**
  * Every effect's credential must be registered, or the court's winner could
- * not be withdrawn from. Providers that can not report stake accounts are
- * taken at the word of the registration transaction.
+ * not be withdrawn from. Only a provider that says it can not report stake
+ * accounts is excused, and then the registration transaction itself must be
+ * on chain. A missing account (404) means "not registered yet": it is asked
+ * again, then it fails. So does any other error.
  */
-async function assertEffectsRegistered(input: DeployInput, scripts: ProtocolScripts): Promise<void> {
+export async function assertEffectsRegistered(
+  fetcher: IFetcher,
+  networkId: 0 | 1,
+  scripts: ProtocolScripts,
+  registrationTx: string,
+  options: { attempts?: number; delayMs?: number } = {},
+): Promise<void> {
+  const attempts = options.attempts ?? 10;
+  const delayMs = options.delayMs ?? 1500;
   for (const effect of [scripts.effects.yes, scripts.effects.no, scripts.effects.void]) {
-    const reward = serializeRewardAddress(effect.hash, true, input.networkId as 0 | 1);
-    let info: { active: boolean } | undefined;
-    for (let attempt = 0; attempt < 10; attempt++) {
+    const reward = serializeRewardAddress(effect.hash, true, networkId);
+    let lastError = "the account is not active";
+    let active = false;
+    for (let attempt = 0; attempt < attempts && !active; attempt++) {
       try {
-        info = await input.fetcher.fetchAccountInfo(reward);
-      } catch {
-        return; // this provider has no stake accounts to ask
+        active = (await fetcher.fetchAccountInfo(reward)).active === true;
+      } catch (e) {
+        const message = messageOf(e);
+        if (UNSUPPORTED.test(message) && !NOT_FOUND.test(message)) {
+          await assertTxOnChain(fetcher, registrationTx);
+          return;
+        }
+        lastError = message;
       }
-      if (info.active) break;
-      await new Promise((r) => setTimeout(r, 1500));
+      if (!active && attempt + 1 < attempts) await new Promise((r) => setTimeout(r, delayMs));
     }
-    if (!info?.active) throw new Error(`the credential of effect ${effect.hash} is not registered`);
+    if (!active) throw new Error(`the credential of effect ${effect.hash} is not registered (${lastError})`);
   }
+}
+
+/** The fallback for a provider with no stake accounts: the registration transaction is known to the chain. */
+async function assertTxOnChain(fetcher: IFetcher, txHash: string): Promise<void> {
+  let info: { hash?: string } | undefined;
+  try {
+    info = await fetcher.fetchTxInfo(txHash);
+  } catch (e) {
+    const message = messageOf(e);
+    // a provider that can not report transactions either: nothing more to ask
+    if (UNSUPPORTED.test(message)) return;
+    throw new Error(`the effects' registration transaction ${txHash} is not on chain (${message})`);
+  }
+  if (info === undefined) throw new Error(`the effects' registration transaction ${txHash} is not on chain`);
 }
 
 export async function deploy(input: DeployInput): Promise<Deployment> {
@@ -199,7 +232,7 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
     ),
   );
 
-  await assertEffectsRegistered(input, scripts);
+  await assertEffectsRegistered(input.fetcher, input.networkId, scripts, steps["register-effects"]!);
 
   return { ctx, steps };
 }
