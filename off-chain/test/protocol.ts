@@ -9,7 +9,7 @@ import {
 
 import { deploy, type Deployment } from "../src/deploy.js";
 import type { Terms } from "../src/data.js";
-import type { ProtocolParams } from "../src/scripts.js";
+import type { ProtocolParams, ProtocolScripts } from "../src/scripts.js";
 import { keyHashOf } from "../src/questions.js";
 import type { Env } from "./env.js";
 
@@ -45,24 +45,38 @@ export async function giveCourtTokens(env: Env, wallet: MeshWallet, quantity: bi
 }
 
 export type Actors = {
-  deployer: MeshWallet;
   requester: MeshWallet;
   answerer: MeshWallet;
   /** Disputes, and votes from a second position. */
   judge: MeshWallet;
   keeper: MeshWallet;
+};
+
+const ada = (n: number) => BigInt(n) * 1_000_000n;
+
+/** A fresh set of people. Scenarios that run side by side must not share wallets. */
+export async function newActors(env: Env): Promise<Actors> {
+  const [requester, answerer, judge, keeper] = [
+    await env.newWallet(ada(1_000), ada(1_000), ada(500)),
+    await env.newWallet(ada(1_000), ada(500)),
+    await env.newWallet(...Array.from({ length: 8 }, () => ada(300))),
+    await env.newWallet(ada(1_000), ada(500)),
+  ];
+  await giveCourtTokens(env, judge!, 1_000n);
+  return { requester: requester!, answerer: answerer!, judge: judge!, keeper: keeper! };
+}
+
+/** The protocol, deployed. */
+export type Protocol = {
+  deployment: Deployment;
+  deployer: MeshWallet;
   feeAddress: string;
   sinkAddress: string;
 };
 
-/** Everything a scenario needs: wallets, a deployed protocol. */
-export async function bringUp(env: Env): Promise<{ deployment: Deployment; actors: Actors }> {
-  const ada = (n: number) => BigInt(n) * 1_000_000n;
+/** Deploy the protocol with its court and terms. */
+export async function bringUp(env: Env): Promise<Protocol> {
   const deployer = await env.newWallet(ada(5_000), ada(5_000), ada(2_000), ada(2_000), ada(2_000));
-  const requester = await env.newWallet(ada(1_000), ada(1_000), ada(500));
-  const answerer = await env.newWallet(ada(1_000), ada(500));
-  const judge = await env.newWallet(ada(1_000), ada(1_000), ada(500), ada(500));
-  const keeper = await env.newWallet(ada(1_000), ada(500));
   const fees = await env.newWallet(ada(10));
   const sink = await env.newWallet(ada(10));
   const feeAddress = await fees.getChangeAddress();
@@ -79,7 +93,7 @@ export async function bringUp(env: Env): Promise<{ deployment: Deployment; actor
     courtThresholds: COURT.thresholds,
     courtTimings: COURT.timings,
   };
-  const terms = (scripts: import("../src/scripts.js").ProtocolScripts): Terms => ({
+  const terms = (scripts: ProtocolScripts): Terms => ({
     answerWindow: ANSWER_WINDOW,
     bond: BOND,
     feeBps: FEE_BPS,
@@ -104,6 +118,5 @@ export async function bringUp(env: Env): Promise<{ deployment: Deployment; actor
       await env.send(built, step);
     },
   });
-  await giveCourtTokens(env, judge, 1_000n);
-  return { deployment, actors: { deployer, requester, answerer, judge, keeper, feeAddress, sinkAddress } };
+  return { deployment, deployer, feeAddress, sinkAddress };
 }

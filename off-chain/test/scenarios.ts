@@ -1,7 +1,14 @@
-import type { BuiltTx, MeshWallet, UTxO } from "@meshsdk/core";
+import {
+  type BuiltTx,
+  guard,
+  output,
+  spend,
+} from "@meshsdk/core";
+import { endProposalParts } from "@contracts-library/meshjs";
 import { expect } from "vitest";
 
 import { chainNow, lovelaceOf, slotStart } from "../src/context.js";
+import { dispute, expire, finaliseByCourt, OPTION_OF } from "../src/court.js";
 import {
   acceptDraft,
   createStakePositions,
@@ -11,36 +18,84 @@ import {
   findVotes,
   type Poll,
   phases,
+  type Position,
   tally,
   vote,
 } from "../src/dao.js";
-import { dispute, finaliseByCourt, OPTION_OF } from "../src/court.js";
-import { type Verdict } from "../src/data.js";
+import { actionToData, datumToData, type State, type Verdict } from "../src/data.js";
 import {
   answer,
   ask,
-  findQuestion,
+  cancelAsk,
+  feeOf,
+  finaliseUnchallenged,
   keyHashOf,
   payerAddress,
   requireQuestion,
+  questionUnit,
+  answerAddress,
 } from "../src/questions.js";
-import type { Deployment } from "../src/deploy.js";
+import {
+  applyTerms,
+  closeSettings,
+  fetchSettings,
+  proposeTerms,
+} from "../src/settings.js";
 import type { Env } from "./env.js";
-import { type Actors, BOND, REWARD, FEE_BPS } from "./protocol.js";
+import { type Actors, ANSWER_WINDOW, BOND, COURT, newActors, type Protocol, REWARD } from "./protocol.js";
 
-export type World = { env: Env; deployment: Deployment; actors: Actors };
+/** The promise must fail, and its reason is printed so it can be checked. */
+export async function failsWith(label: string, promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (err) {
+    const message = String((err as Error).message ?? err);
+    console.log(`${label}: ${message.slice(0, 400)}`);
+    return message;
+  }
+  throw new Error(`${label}: expected a failure, but it succeeded`);
+}
 
-export const ctxOf = (w: World) => w.deployment.ctx;
+export type World = { env: Env; protocol: Protocol; actors: Actors };
 
-/** Ask a question about something that has already happened, with a long answering time. */
-export async function askNow(w: World, text = "Did the test run?"): Promise<string> {
+export const ctxOf = (w: World) => w.protocol.deployment.ctx;
+
+export async function worldFor(env: Env, protocol: Protocol): Promise<World> {
+  return { env, protocol, actors: await newActors(env) };
+}
+
+const fee = feeOf(REWARD, 200);
+
+/** What the questions in a run look like. `max` fills every field to its limit. */
+export type Size = "normal" | "max";
+
+async function questionFields(w: World, size: Size) {
+  return size === "max"
+    ? {
+        text: "q".repeat(256),
+        source: "s".repeat(128),
+        voidRule: "v".repeat(128),
+        evidenceUrl: "https://example.org/" + "e".repeat(108),
+      }
+    : {
+        text: "Did the test run?",
+        source: "the test log",
+        voidRule: "void if the log is missing",
+        evidenceUrl: "https://example.org/evidence",
+      };
+}
+
+/** Ask a question about something that has already happened. */
+export async function askNow(w: World, size: Size = "normal"): Promise<string> {
+  const ctx = ctxOf(w);
   const now = await chainNow(w.env.fetcher);
-  const { built, id } = await ask(ctxOf(w), w.actors.requester, {
-    text,
-    source: "the test log",
+  const fields = await questionFields(w, size);
+  const { built, id } = await ask(ctx, w.actors.requester, {
+    text: fields.text,
+    source: fields.source,
     eventTime: slotStart(w.env.builder, now - 5_000),
-    voidRule: "void if the log is missing",
-    requester: await payerAddress(ctxOf(w), w.actors.requester),
+    voidRule: fields.voidRule,
+    requester: await payerAddress(ctx, w.actors.requester),
     reward: REWARD,
     answerBy: slotStart(w.env.builder, now + 3_600_000),
   });
@@ -48,43 +103,37 @@ export async function askNow(w: World, text = "Did the test run?"): Promise<stri
   return id;
 }
 
-export async function answerAs(w: World, id: string, verdict: Verdict): Promise<number> {
+export async function answerAs(w: World, id: string, verdict: Verdict, size: Size = "normal"): Promise<number> {
+  const fields = await questionFields(w, size);
   const { built, at } = await answer(ctxOf(w), w.actors.answerer, id, {
     answer: verdict,
-    evidenceUrl: "https://example.org/evidence",
+    evidenceUrl: fields.evidenceUrl,
   });
   await w.env.send(built, "answer");
   return at;
 }
 
-/** The judge's two positions: 100 to dispute, 200 to vote. */
-export async function claimCourtStake(w: World): Promise<{ dispute: UTxO; vote: UTxO }> {
-  const refs = await createStakePositions(ctxOf(w), w.actors.judge, [100n, 200n], async (built) => {
+/** Stake positions for the judge, one per amount. */
+export async function stakePositions(w: World, ...amounts: bigint[]): Promise<Position[]> {
+  const ctx = ctxOf(w);
+  const refs = await createStakePositions(ctx, w.actors.judge, amounts, async (built) => {
     await w.env.send(built, "create-stake-position");
   });
-  const mine = await findPositions(ctxOf(w), keyHashOf(await payerAddress(ctxOf(w), w.actors.judge)));
-  const pick = (r: { txHash: string; outputIndex: number }) =>
-    mine.find((p) => p.utxo.input.txHash === r.txHash && p.utxo.input.outputIndex === r.outputIndex)!;
-  return { dispute: pick(refs[0]!).utxo, vote: pick(refs[1]!).utxo };
+  const mine = await findPositions(ctx, keyHashOf(await payerAddress(ctx, w.actors.judge)));
+  return refs.map((r) => {
+    const found = mine.find((p) => p.utxo.input.txHash === r.txHash && p.utxo.input.outputIndex === r.outputIndex);
+    if (!found) throw new Error("position not found");
+    return found;
+  });
 }
 
-export async function positionOf(w: World, utxo: UTxO) {
-  const mine = await findPositions(ctxOf(w), keyHashOf(await payerAddress(ctxOf(w), w.actors.judge)));
-  const found = mine.find(
-    (p) => p.utxo.input.txHash === utxo.input.txHash && p.utxo.input.outputIndex === utxo.input.outputIndex,
-  );
-  if (!found) throw new Error("position not found");
-  return found;
-}
-
-/** Every transaction needs the previous one to be seen: poll until the poll is. */
 export async function pollOf(w: World, id: string): Promise<Poll> {
   const poll = await findPoll(ctxOf(w), id);
   if (!poll) throw new Error(`poll ${id} not found`);
   return poll;
 }
 
-/** Pays of the transaction `built` to `address`, in lovelace. */
+/** Lovelace the transaction pays to `address`. */
 export function paidTo(built: BuiltTx, address: string): bigint {
   return built.outputs
     .filter((o) => o.address === address)
@@ -101,41 +150,99 @@ export async function expectFinal(w: World, id: string, verdict: Verdict, how: s
   expect(lovelaceOf(q.utxo)).toBe(q.datum.terms.recordAda);
 }
 
-/**
- * The spike: one real dispute from Ask to the court's verdict.
- * Ask, wrong Answer, Dispute (our spend, the court's stake spend and the
- * poll mint in one transaction), AcceptDraft, a vote from a second position,
- * EndVotingStage, TallyVotes, then EndProposal + the effect + FinaliseByCourt
- * in one transaction.
- */
-export async function disputeToVerdict(w: World, chosen: Verdict = "no"): Promise<{
-  id: string;
-  disputeTx: BuiltTx;
-  finaliseTx: BuiltTx;
-}> {
+/** The ledger's limits for one transaction, on the devnet as on mainnet. */
+export const LIMITS = { size: 16_384, mem: 14_000_000n, steps: 10_000_000_000n };
+
+/** Print a transaction's size and execution units, and check them against the limits. */
+export function inLimits(label: string, built: BuiltTx): void {
+  const size = built.tx.length / 2;
+  const ex = built.exUnits as { mem: bigint | number; steps: bigint | number };
+  const mem = BigInt(ex.mem);
+  const steps = BigInt(ex.steps);
+  console.log(
+    `${label}: ${size} of ${LIMITS.size} bytes, memory ${mem} of ${LIMITS.mem}, steps ${steps} of ${LIMITS.steps}`,
+  );
+  expect(size).toBeLessThan(LIMITS.size);
+  expect(mem).toBeLessThan(LIMITS.mem);
+  expect(steps).toBeLessThan(LIMITS.steps);
+}
+
+// ------------------------------------------------------------ the scenarios
+
+/** E1: nobody challenges; the answerer is paid once the window closes. */
+export async function unchallenged(w: World) {
   const ctx = ctxOf(w);
-  const { env, actors } = w;
   const id = await askNow(w);
-  await answerAs(w, id, "yes"); // the answer is wrong on purpose
+  const at = await answerAs(w, id, "yes");
 
-  const positions = await claimCourtStake(w);
+  // too early: the window is still open
+  await expect(
+    w.env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "early-finalise"),
+  ).rejects.toThrow();
 
-  const disputerAddress = await payerAddress(ctx, actors.judge);
-  const before = await env.fetcher.fetchAddressUTxOs(disputerAddress);
-  void before;
-  const { built: disputeTx, pollId } = await dispute(ctx, actors.judge, id, await positionOf(w, positions.dispute));
-  await env.send(disputeTx, "dispute");
+  await w.env.waitUntil(at + ANSWER_WINDOW);
+  const built = await finaliseUnchallenged(ctx, w.actors.keeper, id);
+  await w.env.send(built, "finalise-unchallenged");
+  await expectFinal(w, id, "yes", "unchallenged");
+  expect(paidTo(built, await payerAddress(ctx, w.actors.answerer))).toBeGreaterThanOrEqual(BOND + REWARD - fee);
+  expect(paidTo(built, w.protocol.feeAddress)).toBe(fee);
+  return id;
+}
+
+/** A requester takes back a question nobody answered. */
+export async function cancelled(w: World) {
+  const ctx = ctxOf(w);
+  const now = await chainNow(w.env.fetcher);
+  const { built: askTx, id } = await ask(ctx, w.actors.requester, {
+    text: "Will it rain?",
+    source: "the weather office",
+    eventTime: slotStart(w.env.builder, now + 3_600_000),
+    voidRule: "void if unclear",
+    requester: await payerAddress(ctx, w.actors.requester),
+    reward: REWARD,
+    answerBy: slotStart(w.env.builder, now + 7_200_000),
+  });
+  await w.env.send(askTx, "ask");
+  const built = await cancelAsk(ctx, w.actors.requester, id);
+  await w.env.send(built, "cancel-ask");
+  expect(await w.env.fetcher.fetchAddressUTxOs(answerAddress(ctx), questionUnit(ctx, id))).toHaveLength(0);
+  expect(paidTo(built, await payerAddress(ctx, w.actors.requester))).toBeGreaterThanOrEqual(REWARD);
+}
+
+/** What the court needs before it can decide: a disputed answer and the poll. */
+async function openDispute(w: World, size: Size, positions: bigint[]) {
+  const ctx = ctxOf(w);
+  const id = await askNow(w, size);
+  await answerAs(w, id, "yes", size); // the answer is wrong on purpose
+  const held = await stakePositions(w, ...positions);
+  const { built: disputeTx, pollId } = await dispute(ctx, w.actors.judge, id, held[0]!);
+  await w.env.send(disputeTx, "dispute");
+  return { id, pollId, held, disputeTx };
+}
+
+/**
+ * E2 / E3 / E10: one real dispute from Ask to the court's verdict. Ask, a
+ * wrong Answer, Dispute (our spend, the court's stake spend and the poll
+ * mint in one transaction), AcceptDraft, a vote from a second position,
+ * EndVotingStage, TallyVotes, then EndProposal + the effect +
+ * FinaliseByCourt in one transaction.
+ */
+export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "normal") {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const { id, pollId, held, disputeTx } = await openDispute(w, size, [100n, 200n]);
+
+  await env.send(await acceptDraft(ctx, actors.keeper, await pollOf(w, pollId)), "accept-draft");
 
   let poll = await pollOf(w, pollId);
-  await env.send(await acceptDraft(ctx, actors.keeper, poll), "accept-draft");
-
-  poll = await pollOf(w, pollId);
-  const { built: voteTx } = await vote(ctx, actors.judge, poll, await positionOf(w, positions.vote), OPTION_OF[chosen]);
+  const voter = (await findPositions(ctx, keyHashOf(await payerAddress(ctx, actors.judge)))).find(
+    (p) => p.utxo.input.txHash === held[1]!.utxo.input.txHash,
+  )!;
+  const { built: voteTx } = await vote(ctx, actors.judge, poll, voter, OPTION_OF[chosen]);
   await env.send(voteTx, "vote");
 
   await env.waitUntil(phases(poll.datum).votingEnd);
-  poll = await pollOf(w, pollId);
-  await env.send(await endVoting(ctx, actors.keeper, poll), "end-voting");
+  await env.send(await endVoting(ctx, actors.keeper, await pollOf(w, pollId)), "end-voting");
 
   poll = await pollOf(w, pollId);
   await env.send(await tally(ctx, actors.keeper, poll, await findVotes(ctx, pollId)), "tally");
@@ -144,14 +251,257 @@ export async function disputeToVerdict(w: World, chosen: Verdict = "no"): Promis
   const { built: finaliseTx, verdict } = await finaliseByCourt(ctx, actors.keeper, id);
   expect(verdict).toBe(chosen);
   await env.send(finaliseTx, "finalise-by-court");
-  return { id, disputeTx, finaliseTx };
+
+  if (size === "max") {
+    inLimits("max-size dispute", disputeTx);
+    inLimits("max-size finalise by court", finaliseTx);
+  }
+
+  await expectFinal(w, id, chosen, "court");
+  const winner = chosen === "yes" ? actors.answerer : actors.judge;
+  expect(paidTo(finaliseTx, await payerAddress(ctx, winner))).toBeGreaterThanOrEqual(2n * BOND + REWARD - fee);
+  expect(paidTo(finaliseTx, w.protocol.feeAddress)).toBe(fee);
+  return { id, pollId, disputeTx, finaliseTx };
 }
 
-export async function checkCourtPayout(w: World, id: string, finaliseTx: BuiltTx, winner: MeshWallet) {
-  const q = await requireQuestion(ctxOf(w), id);
-  const fee = (REWARD * BigInt(FEE_BPS)) / 10_000n;
-  const winnerAddress = await payerAddress(ctxOf(w), winner);
-  expect(paidTo(finaliseTx, winnerAddress)).toBeGreaterThanOrEqual(2n * BOND + REWARD - fee);
-  expect(q.datum.state.kind).toBe("final");
-  void findQuestion;
+/** E4: the court never reaches a verdict; the question ends void and both bonds go to the sink. */
+export async function noVerdict(w: World, how: "no votes" | "draft rejected") {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const { id, pollId, disputeTx } = await openDispute(w, "normal", [100n]);
+  let poll = await pollOf(w, pollId);
+
+  if (how === "no votes") {
+    await env.send(await acceptDraft(ctx, actors.keeper, poll), "accept-draft");
+    await env.waitUntil(phases(poll.datum).votingEnd);
+    await env.send(await endVoting(ctx, actors.keeper, await pollOf(w, pollId)), "end-voting");
+    await env.waitUntil(phases(poll.datum).tallyEnd);
+  } else {
+    // nobody accepts the draft: once it has run out, anyone can reject it
+    await env.waitUntil(phases(poll.datum).draftEnd);
+  }
+
+  // a poll without a winner can not settle by verdict
+  await expect(finaliseByCourt(ctx, actors.keeper, id)).rejects.toThrow();
+
+  const built = await expire(ctx, actors.keeper, id);
+  await env.send(built, "expire");
+  await expectFinal(w, id, "void", "expired");
+  expect(paidTo(built, w.protocol.sinkAddress)).toBe(2n * BOND);
+  expect(paidTo(built, await payerAddress(ctx, actors.requester))).toBe(REWARD);
+  poll = (await findPoll(ctx, pollId)) as Poll;
+  expect(poll).toBeUndefined();
+  void disputeTx;
+}
+
+/**
+ * E7: Settings change, then close, after a question was asked. The question
+ * keeps its terms and settles.
+ */
+export async function settingsChange(w: World, deployer: import("@meshsdk/core").MeshWallet) {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const first = await askNow(w);
+
+  // new terms for new questions: a bigger bond
+  const current = (await fetchSettings(ctx)).state.terms;
+  const bigger = { ...current, bond: current.bond + 2_000_000n };
+  const { built: proposal, applyAfter } = await proposeTerms(ctx, deployer, bigger, { ttlMs: 8_000 });
+  await env.send(proposal, "propose-terms");
+  await env.waitUntil(applyAfter);
+  await env.send(await applyTerms(ctx, deployer), "apply-terms");
+  expect((await fetchSettings(ctx)).state.terms.bond).toBe(bigger.bond);
+  const second = await askNow(w);
+
+  // then Settings are closed for good
+  await env.send(await closeSettings(ctx, deployer), "close-settings");
+  await expect(askNow(w)).rejects.toThrow();
+
+  // both questions settle under the terms they were asked with
+  const at1 = await answerAs(w, first, "yes");
+  const at2 = await answerAs(w, second, "no");
+  await env.waitUntil(Math.max(at1, at2) + ANSWER_WINDOW);
+  const done1 = await finaliseUnchallenged(ctx, actors.keeper, first);
+  await env.send(done1, "finalise-first");
+  const done2 = await finaliseUnchallenged(ctx, actors.keeper, second);
+  await env.send(done2, "finalise-second");
+  const answerer = await payerAddress(ctx, actors.answerer);
+  expect(paidTo(done1, answerer)).toBe(current.bond + REWARD - fee);
+  expect(paidTo(done2, answerer)).toBe(bigger.bond + REWARD - fee);
+  await expectFinal(w, first, "yes", "unchallenged");
+  await expectFinal(w, second, "no", "unchallenged");
+}
+
+/**
+ * E8: ways to end a court poll without settling its question, none of which
+ * work: a poll anyone made that lists our effects, and a copy of a question
+ * that holds no question token.
+ */
+export async function attacks(w: World) {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const { scripts } = ctx;
+
+  // a real dispute that is voted on and tallied, then left at the end of its tally
+  const { id, pollId, held } = await openDispute(w, "normal", [100n, 200n, 100n, 200n]);
+  await env.send(await acceptDraft(ctx, actors.keeper, await pollOf(w, pollId)), "accept-draft");
+
+  // a rogue poll that lists our three effects; nobody asked a question
+  const q = await requireQuestion(ctx, id);
+  const rogue = await (async () => {
+    const t = await chainNow(env.fetcher);
+    const startTime = slotStart(env.builder, t + 8_000);
+    const { createProposalParts } = await import("@contracts-library/meshjs");
+    const { findCourtSettings } = await import("../src/dao.js");
+    const { build } = await import("../src/context.js");
+    const position = held[2]!;
+    const rogueId = (await import("@contracts-library/meshjs")).nftNameFromRef({
+      txHash: position.utxo.input.txHash,
+      outputIndex: position.utxo.input.outputIndex,
+    });
+    const built = await build(
+      ctx,
+      createProposalParts({
+        proposalScript: scripts.proposal,
+        stakeScript: scripts.stake,
+        stakeUtxo: position.utxo,
+        stakeDatum: {
+          ...position.datum,
+          locks: [{ proposalId: rogueId, unlockTime: startTime + COURT.timings.draftLength, stake: position.stake }],
+        },
+        settingsUtxo: await findCourtSettings(ctx),
+        proposalDatum: {
+          thresholds: COURT.thresholds,
+          timingConfig: COURT.timings,
+          startTime,
+          status: { kind: "Draft", cosigningStake: position.stake },
+          results: [q.datum.terms.effectYes, q.datum.terms.effectNo, q.datum.terms.effectVoid],
+        },
+        validFrom: t,
+        validUntil: startTime,
+        networkId: ctx.networkId,
+      }),
+      actors.judge,
+    );
+    await env.send(built, "rogue-poll");
+    return rogueId;
+  })();
+  await env.send(await acceptDraft(ctx, actors.keeper, await pollOf(w, rogue)), "accept-rogue");
+
+  // both polls get a vote for Yes
+  const mine = await findPositions(ctx, keyHashOf(await payerAddress(ctx, actors.judge)));
+  const voter = (index: number) =>
+    mine.find((p) => p.utxo.input.txHash === held[index]!.utxo.input.txHash)!;
+  await env.send((await vote(ctx, actors.judge, await pollOf(w, pollId), voter(1), OPTION_OF.yes)).built, "vote");
+  await env.send((await vote(ctx, actors.judge, await pollOf(w, rogue), voter(3), OPTION_OF.yes)).built, "vote-rogue");
+
+  // each poll is tallied inside its own window, the real one first
+  for (const pid of [pollId, rogue]) {
+    const ends = phases((await pollOf(w, pid)).datum);
+    await env.waitUntil(ends.votingEnd);
+    await env.send(await endVoting(ctx, actors.keeper, await pollOf(w, pid)), "end-voting");
+    await env.send(await tally(ctx, actors.keeper, await pollOf(w, pid), await findVotes(ctx, pid)), "tally");
+  }
+  await env.waitUntil(phases((await pollOf(w, rogue)).datum).tallyEnd);
+
+  // 1. the rogue poll can not end with our Yes effect: no question is settled with it
+  const rogueLive = await pollOf(w, rogue);
+  await failsWith(
+    "rogue poll with our effect",
+    build(ctx, endProposalParts({
+      script: scripts.proposal,
+      proposalUtxo: rogueLive.utxo,
+      datum: rogueLive.datum,
+      validFrom: await chainNow(env.fetcher),
+      winnerEffect: { script: scripts.effects.yes },
+    }), actors.keeper),
+  );
+
+  // 2. it can not borrow the real question either: that question belongs to the other poll
+  const live = await requireQuestion(ctx, id);
+  const settle = async (poll: Poll) =>
+    build(ctx, [
+      spend.plutus({
+        utxo: live.utxo,
+        script: scripts.answer,
+        redeemer: { data: actionToData({ kind: "finaliseByCourt" }) },
+      }),
+      output({
+        address: answerAddress(ctx),
+        value: [
+          { unit: "lovelace", quantity: live.datum.terms.recordAda.toString() },
+          { unit: questionUnit(ctx, id), quantity: "1" },
+        ],
+        datum: {
+          type: "inline",
+          data: datumToData({
+            ...live.datum,
+            state: {
+              kind: "final",
+              answer: "yes",
+              evidenceUrl: (live.datum.state as Extract<State, { kind: "disputed" }>).evidenceUrl,
+              how: "court",
+            },
+          }),
+        },
+      }),
+      endProposalParts({
+        script: scripts.proposal,
+        proposalUtxo: poll.utxo,
+        datum: poll.datum,
+        validFrom: await chainNow(env.fetcher),
+        winnerEffect: { script: scripts.effects.yes },
+      }),
+    ], actors.keeper);
+  await failsWith("rogue poll with the real question", settle(await pollOf(w, rogue)));
+
+  // 3. a copy of the question with no question token can not end the real poll
+  const fake = await fakeQuestion(w, live);
+  const realPoll = await pollOf(w, pollId);
+  await failsWith(
+    "copy of the question",
+    build(ctx, [
+      spend.plutus({
+        utxo: fake,
+        script: scripts.answer,
+        redeemer: { data: actionToData({ kind: "finaliseByCourt" }) },
+      }),
+      endProposalParts({
+        script: scripts.proposal,
+        proposalUtxo: realPoll.utxo,
+        datum: realPoll.datum,
+        validFrom: await chainNow(env.fetcher),
+        winnerEffect: { script: scripts.effects.yes },
+      }),
+      guard.pubKey({ keyHash: keyHashOf(await payerAddress(ctx, actors.keeper)) }),
+    ], actors.keeper),
+  );
+
+  // the real settlement still works
+  const done = await finaliseByCourt(ctx, actors.keeper, id);
+  await env.send(done.built, "finalise-by-court");
+  await expectFinal(w, id, "yes", "court");
+}
+
+import { build } from "../src/context.js";
+import type { QuestionUtxo } from "../src/questions.js";
+import type { UTxO } from "@meshsdk/core";
+
+/** Pay a copy of a question's datum, with no token, to the answer address. */
+async function fakeQuestion(w: World, q: QuestionUtxo): Promise<UTxO> {
+  const ctx = ctxOf(w);
+  const built = await build(
+    ctx,
+    output({
+      address: answerAddress(ctx),
+      value: { lovelace: 10_000_000n },
+      datum: { type: "inline", data: datumToData(q.datum) },
+    }),
+    w.actors.keeper,
+  );
+  await w.env.send(built, "fake-question");
+  const utxos = await w.env.fetcher.fetchAddressUTxOs(answerAddress(ctx));
+  const fake = utxos.find((u) => u.input.txHash === built.txHash && u.output.amount.length === 1);
+  if (!fake) throw new Error("the fake question is missing");
+  return fake;
 }
