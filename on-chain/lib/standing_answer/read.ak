@@ -92,3 +92,14 @@ pub fn has_final(
     },
   )
 }
+
+/// Is the question settled with exactly `outcome`, according to the reference
+/// inputs? This is the whole rule of the authority script.
+pub fn settled_with(
+  answer_policy: PolicyId,
+  question_nft: ByteArray,
+  outcome: Verdict,
+  reference_inputs: List<Input>,
+) -> Bool {
+  read_final(answer_policy, question_nft, reference_inputs) == Some(outcome)
+}
