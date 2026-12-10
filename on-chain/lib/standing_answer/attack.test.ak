@@ -7,12 +7,11 @@ use aiken/primitive/bytearray
 use cardano/address.{Address, Inline, Pointer, VerificationKey}
 use cardano/transaction.{Transaction}
 use standing_answer/mock.{
-  answer_tx, answered_at, ask_tx, bond, event_time, fee_address,
-  open_datum, policy, question, question_output, question_ref, record_ada,
-  reward, seed_ref, settings_policy, settings_token, spending, terms, window,
+  answer_tx, answered_at, ask_tx, bond, event_time, fee_address, open_datum,
+  policy, question, question_output, question_ref, record_ada, reward, seed_ref,
+  settings_policy, settings_token, spending, terms, window,
 }
 use standing_answer/rules.{fee_of, validate_ask}
-use standing_answer/rules
 use standing_answer/types.{
   Answer, AnswerDatum, Answered, Final, FinaliseUnchallenged, Question, Terms,
   Unchallenged, Yes,
@@ -33,21 +32,14 @@ fn spend(action: types.Action, tx: Transaction) -> Bool {
 
 fn answer_as(who: Address) -> Bool {
   let upper = event_time + 600_000
-  let datum =
-    AnswerDatum {
-      ..open_datum(),
-      state: Answered {
-        answer: Yes,
-        answerer: who,
-        at: upper,
-        evidence_url: "e",
-      },
-    }
-  let tx =
-    Transaction {
-      ..answer_tx(),
-      outputs: [question_output(datum, reward + record_ada + bond)],
-    }
+  let datum = AnswerDatum {
+    ..open_datum(),
+    state: Answered { answer: Yes, answerer: who, at: upper, evidence_url: "e" },
+  }
+  let tx = Transaction {
+    ..answer_tx(),
+    outputs: [question_output(datum, reward + record_ada + bond)],
+  }
   spend(Answer { answer: Yes, answerer: who, evidence_url: "e" }, tx)
 }
 
@@ -57,10 +49,7 @@ test answerer_baseline_works() {
 
 test unpayable_answerer_fails() fail {
   answer_as(
-    Address {
-      payment_credential: VerificationKey(#""),
-      stake_credential: None,
-    },
+    Address { payment_credential: VerificationKey(#""), stake_credential: None },
   )
 }
 
@@ -71,7 +60,11 @@ test pointer_answerer_fails() fail {
         #"02020202020202020202020202020202020202020202020202020202",
       ),
       stake_credential: Some(
-        Pointer { slot_number: -1, transaction_index: -1, certificate_index: -1 },
+        Pointer {
+          slot_number: -1,
+          transaction_index: -1,
+          certificate_index: -1,
+        },
       ),
     },
   )
@@ -163,38 +156,35 @@ fn max_settle(record_lovelace: Int) -> (Bool, Int) {
   let q = max_question()
   let ev = big(128)
   let who = max_question().requester
-  let input_datum =
-    AnswerDatum {
-      question: q,
-      terms: terms(),
-      state: Answered {
-        answer: Yes,
-        answerer: who,
-        at: answered_at(),
-        evidence_url: ev,
-      },
-    }
-  let final =
-    AnswerDatum {
-      question: q,
-      terms: terms(),
-      state: Final { answer: Yes, evidence_url: ev, how: Unchallenged },
-    }
+  let input_datum = AnswerDatum {
+    question: q,
+    terms: terms(),
+    state: Answered {
+      answer: Yes,
+      answerer: who,
+      at: answered_at(),
+      evidence_url: ev,
+    },
+  }
+  let final = AnswerDatum {
+    question: q,
+    terms: terms(),
+    state: Final { answer: Yes, evidence_url: ev, how: Unchallenged },
+  }
   let fee = fee_of(reward, terms().fee_bps)
-  let tx =
-    Transaction {
-      ..spending(
-        input_datum,
-        reward + record_ada + bond,
-        answered_at() + window,
-        answered_at() + window + 1000,
-      ),
-      outputs: [
-        question_output(final, record_lovelace),
-        mock.payout(who, bond + reward - fee),
-        mock.payout(fee_address(), fee),
-      ],
-    }
+  let tx = Transaction {
+    ..spending(
+      input_datum,
+      reward + record_ada + bond,
+      answered_at() + window,
+      answered_at() + window + 1000,
+    ),
+    outputs: [
+      question_output(final, record_lovelace),
+      mock.payout(who, bond + reward - fee),
+      mock.payout(fee_address(), fee),
+    ],
+  }
   // datum bytes + 29 (script address) + 72 (coin + policy + name) + 12 framing
   let size = bytearray.length(cbor.serialise(final)) + 113
   (spend(FinaliseUnchallenged, tx), ( 160 + size ) * 4310)
@@ -219,16 +209,10 @@ test real_oversized_evidence_fails() fail {
   let ev = bytearray.push(big(128), 1)
   let who = mock.answerer()
   let upper = event_time + 600_000
-  let datum =
-    AnswerDatum {
-      ..open_datum(),
-      state: Answered {
-        answer: Yes,
-        answerer: who,
-        at: upper,
-        evidence_url: ev,
-      },
-    }
+  let datum = AnswerDatum {
+    ..open_datum(),
+    state: Answered { answer: Yes, answerer: who, at: upper, evidence_url: ev },
+  }
   spend(
     Answer { answer: Yes, answerer: who, evidence_url: ev },
     Transaction {
