@@ -51,6 +51,9 @@ describe.skipIf(!live)("standing answer on a Yaci devnet", () => {
   it.concurrent("no votes: the poll ends without a winner and the question expires", async () => {
     await noVerdict(await world(), "no votes");
   });
+  it.concurrent("a poll closed on its own: the question expires after the grace period", async () => {
+    await noVerdict(await world(), "poll closed alone");
+  });
   it.concurrent("draft never accepted: the poll is rejected and the question expires", async () => {
     await noVerdict(await world(), "draft rejected");
   });

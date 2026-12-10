@@ -8,7 +8,7 @@ import { endProposalParts } from "@contracts-library/meshjs";
 import { expect } from "vitest";
 
 import { chainNow, lovelaceOf, slotStart } from "../src/context.js";
-import { dispute, expire, finaliseByCourt, OPTION_OF } from "../src/court.js";
+import { dispute, expire, finaliseByCourt, OPTION_OF, overdueAfter } from "../src/court.js";
 import {
   acceptDraft,
   createStakePositions,
@@ -278,32 +278,56 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
 }
 
 /** E4: the court never reaches a verdict; the question ends void and both bonds go to the sink. */
-export async function noVerdict(w: World, how: "no votes" | "draft rejected") {
+export async function noVerdict(w: World, how: "no votes" | "draft rejected" | "poll closed alone") {
   const ctx = ctxOf(w);
   const { actors, env } = w;
   const { id, pollId, disputeTx } = await openDispute(w, "normal", [100n]);
   let poll = await pollOf(w, pollId);
 
-  if (how === "no votes") {
+  if (how === "no votes" || how === "poll closed alone") {
     await env.send(await acceptDraft(ctx, actors.keeper, poll), "accept-draft");
     await env.waitUntil(phases(poll.datum).votingEnd);
     await env.send(await endVoting(ctx, actors.keeper, await pollOf(w, pollId)), "end-voting");
     await env.waitUntil(phases(poll.datum).tallyEnd);
+    if (how === "poll closed alone") {
+      // anyone closes the finished poll with no winner and no question beside it
+      const lone = await pollOf(w, pollId);
+      await env.send(
+        await build(
+          ctx,
+          endProposalParts({
+            script: ctx.scripts.proposal,
+            proposalUtxo: lone.utxo,
+            datum: lone.datum,
+            validFrom: await chainNow(env.fetcher),
+          }),
+          actors.keeper,
+        ),
+        "close-poll",
+      );
+      expect(await findPoll(ctx, pollId)).toBeUndefined();
+      // too early: the question must wait out the court's time and a grace period
+      const q = await requireQuestion(ctx, id);
+      if (q.datum.state.kind !== "disputed") throw new Error("not disputed");
+      await failsWith("expire with the poll gone, too early", expire(ctx, actors.keeper, id));
+      await env.waitUntil(overdueAfter(q.datum.state.at, q.datum.terms));
+    }
   } else {
     // nobody accepts the draft: once it has run out, anyone can reject it
     await env.waitUntil(phases(poll.datum).draftEnd);
   }
 
   // a poll without a winner can not settle by verdict
-  await expect(finaliseByCourt(ctx, actors.keeper, id)).rejects.toThrow();
+  if (how !== "poll closed alone") {
+    await expect(finaliseByCourt(ctx, actors.keeper, id)).rejects.toThrow();
+  }
 
   const built = await expire(ctx, actors.keeper, id);
   await env.send(built, "expire");
   await expectFinal(w, id, "void", "expired");
   expect(paidTo(built, w.protocol.sinkAddress)).toBe(2n * BOND);
   expect(paidTo(built, await payerAddress(ctx, actors.requester))).toBe(REWARD);
-  poll = (await findPoll(ctx, pollId)) as Poll;
-  expect(poll).toBeUndefined();
+  expect(await findPoll(ctx, pollId)).toBeUndefined();
   void disputeTx;
 }
 

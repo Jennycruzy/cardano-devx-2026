@@ -34,6 +34,7 @@ describe.skipIf(STORE_URL !== "")("on the simulated chain", () => {
   it("the court confirms the answer", async () => { await disputeToVerdict(await world(), "yes"); });
   it("the court picks void", async () => { await disputeToVerdict(await world(), "void"); });
   it("no votes: the poll ends without a winner and the question expires", async () => { await noVerdict(await world(), "no votes"); });
+  it("a poll closed on its own: the question expires after the grace period", async () => { await noVerdict(await world(), "poll closed alone"); });
   it("draft never accepted: the poll is rejected and the question expires", async () => { await noVerdict(await world(), "draft rejected"); });
   it("a poll that lists our effects, or a copy of a question, can not end ours", async () => { await attacks(await world()); });
   it("fields at their size limits still fit in a transaction", async () => {
