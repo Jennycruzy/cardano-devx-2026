@@ -6,6 +6,7 @@ import { bringUp, type Protocol } from "./protocol.js";
 import {
   attacks,
   cancelled,
+  courtSettingsAreFixed,
   disputeToVerdict,
   noVerdict,
   settingsChange,
@@ -61,6 +62,9 @@ describe.skipIf(!live)("standing answer on a Yaci devnet", () => {
   });
   it.concurrent("a poll that lists our effects, or a copy of a question, can not end ours", async () => {
     await attacks(await world());
+  });
+  it.concurrent("the court settings can not be changed by anyone", async () => {
+    await courtSettingsAreFixed(await world());
   });
   it.concurrent("fields at their size limits still fit in a transaction", async () => {
     await disputeToVerdict(await world(), "no", "max");

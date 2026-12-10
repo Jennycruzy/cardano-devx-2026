@@ -513,3 +513,50 @@ async function fakeQuestion(w: World, q: QuestionUtxo): Promise<UTxO> {
   if (!fake) throw new Error("the fake question is missing");
   return fake;
 }
+
+/**
+ * E9: nobody can change the court's settings. Their one authority is the gate,
+ * which approved the launch and nothing since.
+ */
+export async function courtSettingsAreFixed(w: World) {
+  const ctx = ctxOf(w);
+  const { scripts } = ctx;
+  const { proposeParts, daoSettingsToData } = await import("@contracts-library/meshjs");
+  const { findCourtSettings } = await import("../src/dao.js");
+  const { courtSettingsValue } = await import("../src/scripts.js");
+  const utxo = await findCourtSettings(ctx);
+  const current = courtSettingsValue(ctx.params, scripts);
+  void daoSettingsToData;
+  await failsWith(
+    "change the court settings",
+    build(
+      ctx,
+      proposeParts({
+        script: scripts.courtSettings,
+        settingsUtxo: utxo,
+        datum: { current, next: null, nextApply: null },
+        newValue: current,
+        validFrom: await chainNow(w.env.fetcher),
+        proposeAuth: { kind: "script", hash: scripts.gate.hash },
+        authorizer: { scriptCbor: scripts.gate.code, scriptHash: scripts.gate.hash },
+        applyDelay: 0,
+      }),
+      w.actors.keeper,
+    ),
+  );
+
+  // and the gate, asked on its own, approves nothing
+  const { withdrawal } = await import("@meshsdk/core");
+  await failsWith(
+    "ask the gate to approve",
+    build(
+      ctx,
+      withdrawal.plutus({
+        script: { code: scripts.gate.code, version: "V3" },
+        redeemer: { data: "" },
+        amount: 0n,
+      }),
+      w.actors.keeper,
+    ),
+  );
+}

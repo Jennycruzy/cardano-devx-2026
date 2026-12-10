@@ -15,6 +15,7 @@ import { bringUp, type Protocol, ANSWER_WINDOW } from "./protocol.js";
 import {
   answerAs,
   askNow,
+  courtSettingsAreFixed,
   courtUntilTallied,
   ctxOf,
   failsWith,
@@ -133,5 +134,9 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const { id, tallyEnd } = await courtUntilTallied(w, "no");
     await env.waitUntil(tallyEnd);
     await failsWith("expire a poll that has a winner", expire(ctx, w.actors.keeper, id));
+  });
+
+  it("the_court_settings_can_not_be_changed", async () => {
+    await courtSettingsAreFixed(await world());
   });
 });
