@@ -60,7 +60,7 @@ States live in the datum of one UTxO that holds the question token.
 | Dispute: Answered to Disputed | Anyone | Upper bound strictly before the answer time plus the window. Adds exactly one bond and mints one poll token. |
 | FinaliseUnchallenged: Answered to Final | Anyone | Lower bound at or after the answer time plus the window. |
 | FinaliseByCourt: Disputed to Final | Anyone | In the transaction that ends the poll with a declared winner. |
-| Expire: Disputed to Final | Anyone | In the transaction that closes the poll without a winner (rejected draft, or ended with no winner). |
+| Expire: Disputed to Final | Anyone | In the transaction that closes the poll without a winner (rejected draft, or ended with no winner); or, with no poll in the transaction, from the answer time plus the window plus two `max_court` on. |
 
 A Final question can never be spent. It stays at the script as a permanent,
 readable record.
@@ -161,6 +161,15 @@ Pointer addresses are refused.
   is a Draft whose cosigning stake reaches the accept threshold, and its three
   phase lengths are positive and sum to at most `max_court`.
 - The disputer passes the address rule.
+- The poll output sits at exactly the proposal script address with no stake
+  part, so polls can be listed by that address.
+- The disputer signs with a court stake position that holds at least
+  `max(create, accept)` of the court's thresholds. The proposal script requires
+  it. The position is locked to the poll until the poll's draft phase would
+  end, and its stake cannot vote meanwhile.
+- The poll starts at the upper bound of the validity range, which the disputer
+  picks. A disputer can therefore start the court as late as the end of the
+  answer window, and the court then lasts up to `max_court` from there.
 
 ### FinaliseUnchallenged
 
@@ -178,10 +187,23 @@ Pointer addresses are refused.
 
 ### Expire
 
-- The poll input with token `proposal_id` is spent with `RejectDraft` or
-  `EndProposal { winner: None }`, and its token is burned.
+- Either the poll input with token `proposal_id` is spent with `RejectDraft` or
+  `EndProposal { winner: None }`, and its token is burned;
+- or no poll input is in the transaction and the lower bound is at or after
+  `at` + `answer_window` + 2 * `max_court`.
 - The record becomes `Final { answer: Void, how: Expired }`.
 - `2*bond` goes to the sink address; the reward returns to the requester.
+
+A failed poll can be closed on its own, without the question: the court's
+scripts do not ask for it, and no effect script runs when nobody wins. That
+would leave the question disputed for ever with the poll token burned. The
+second way out exists for that case. The poll starts before `at` +
+`answer_window` and lasts at most `max_court`; one more `max_court` is the
+grace for a keeper to settle a poll that has a winner. A keeper must therefore
+submit FinaliseByCourt within the grace after the tally ends. If it does not
+and the poll is still unspent, the question stays disputed until someone
+settles the poll; once the poll is gone by any other route, the question
+expires as Void and both bonds go to the sink.
 
 ### Record and payouts
 
@@ -245,7 +267,8 @@ settlement transaction.
 4. The answer, answerer and answer time never change after Answer.
 5. Answer is never before the event time; Dispute is strictly inside the
    window; unchallenged finalisation is at or after it; Expire needs proof of
-   a poll closed without a winner.
+   a poll closed without a winner, or the court time and grace passed with
+   no poll in sight.
 6. Terms are frozen at Ask. No later action reads Settings.
 7. Disputed exists only with a freshly minted poll whose results are exactly
    this question's three effects, in order. FinaliseByCourt needs that poll
@@ -275,6 +298,8 @@ Test names are in `on-chain/lib/standing_answer/`.
 | Steal lovelace on a continuation | exact value, pinned address, no reference script | `continuation_address_pinned_to_another_address`, `continuation_with_reference_script_fails`, `prop_answer_continuation_value_is_exact` |
 | Admin changes Settings mid-life | terms copied at Ask | no action reads Settings after Ask (`ask_terms_differing_from_settings_fails`) |
 | Self-dispute to reset a wrong answer | Expire sends both bonds to the sink | `expire_burns_both_bonds` |
+| Orphaned question (poll closed alone, question left behind) | Expire without a poll once the court time and grace have passed | `orphan_expires_once_overdue`, `orphan_does_not_expire_one_ms_early`, `a_rejected_draft_closes_without_the_question`, `orphan_cannot_finalise_by_court`, `orphan_cannot_be_cancelled` |
+| Poll hidden behind a foreign stake credential | poll address pinned | `dispute_with_the_poll_behind_a_stake_credential_fails` |
 | Expire races a real verdict | Expire needs a poll closed without a winner | `expire_with_winning_poll_fails`, `expire_after_reject_draft_works`, `expire_after_no_winner_works` |
 | Fake question UTxO (copied datum, no token) | the token is required | `fake_question_utxo_fails`, `dispute_of_a_fake_question_fails` |
 | Two questions disputed with one poll | one answer-script input | `two_questions_one_proposal_fails`, `two_questions_one_poll_fails` |
@@ -297,5 +322,12 @@ Test names are in `on-chain/lib/standing_answer/`.
   result.
 - A poll that cannot be accepted in its draft phase expires the question as
   Void.
+- A disputer needs a court stake position of at least `max(create, accept)`.
+  Anyone holding court stake can dispute; the stake is locked while the poll
+  runs.
+- A disputer can delay the start of the court up to the end of the answer
+  window.
+- A keeper that does not settle a winning poll within the grace after the
+  tally lets the question end as Void if the poll is closed another way.
 - Whoever controls the DAO's Settings controls the court. Deploy it under an
   always-failing authority.
