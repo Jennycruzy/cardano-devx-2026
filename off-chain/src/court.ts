@@ -92,21 +92,52 @@ export async function dispute(
     [
       spendQuestion(ctx, q, { kind: "dispute" }),
       questionOutput(ctx, q.datum, next, addLovelace(q.utxo.output.amount, terms.bond)),
-      createProposalParts({
-        proposalScript: ctx.scripts.proposal,
-        stakeScript: ctx.scripts.stake,
-        stakeUtxo: position.utxo,
-        stakeDatum,
-        settingsUtxo: await findCourtSettings(ctx),
-        proposalDatum,
-        validFrom: t,
-        validUntil: startTime,
-        networkId: ctx.networkId,
-      }),
+      withLedgerMinimum(
+        createProposalParts({
+          proposalScript: ctx.scripts.proposal,
+          stakeScript: ctx.scripts.stake,
+          stakeUtxo: position.utxo,
+          stakeDatum,
+          settingsUtxo: await findCourtSettings(ctx),
+          proposalDatum,
+          validFrom: t,
+          validUntil: startTime,
+          networkId: ctx.networkId,
+        }),
+        pollId,
+      ),
     ],
     payer,
   );
+  assertPollAda(built, pollId);
   return { built, pollId };
+}
+
+/** The most ada a poll output may hold (the validator's own cap). */
+export const MAX_POLL_ADA = 5_000_000n;
+
+type Entry = Parameters<typeof build>[1];
+
+/**
+ * The library fixes the poll output at 2 ada whatever its datum weighs. Drop
+ * that figure from the output so the builder works out the ledger's minimum
+ * for it (the datum carries three effect hashes and the thresholds).
+ */
+function withLedgerMinimum(parts: readonly unknown[], _pollId: string): Entry {
+  return parts.map((part) => {
+    const p = part as { kind?: string; label?: string; output?: { amount: Record<string, unknown> } };
+    if (p?.kind !== "output" || p.label !== "proposal" || !p.output) return part;
+    const { coin: _coin, ...amount } = p.output.amount;
+    return { ...p, output: { ...p.output, amount } };
+  }) as unknown as Entry;
+}
+
+/** The poll output holds the ledger's minimum for it, and no more than the validator allows. */
+function assertPollAda(built: BuiltTx, pollId: string): void {
+  const poll = built.outputs.find((o) => Object.keys(o.value).some((unit) => unit.endsWith(pollId)));
+  if (!poll) throw new Error("the transaction has no poll output");
+  const ada = BigInt(poll.value.lovelace ?? 0);
+  if (ada > MAX_POLL_ADA) throw new Error(`the poll output holds ${ada} lovelace, over the ${MAX_POLL_ADA} the validator allows`);
 }
 
 async function disputedPoll(ctx: ProtocolContext, proposalId: string): Promise<Poll> {

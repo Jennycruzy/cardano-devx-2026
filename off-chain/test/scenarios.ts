@@ -16,6 +16,7 @@ import {
   findPoll,
   findPositions,
   findVotes,
+  proposalAddress,
   type Poll,
   phases,
   type Position,
@@ -217,6 +218,10 @@ async function openDispute(w: World, size: Size, positions: bigint[]) {
   const held = await stakePositions(w, ...positions);
   const { built: disputeTx, pollId } = await dispute(ctx, w.actors.judge, id, held[0]!);
   await w.env.send(disputeTx, "dispute");
+  // the poll sits at the court's own address, without a stake part, holding a small deposit
+  const poll = await pollOf(w, pollId);
+  expect(poll.utxo.output.address).toBe(proposalAddress(ctx));
+  expect(lovelaceOf(poll.utxo)).toBeLessThanOrEqual(5_000_000n);
   return { id, pollId, held, disputeTx };
 }
 
