@@ -6,7 +6,7 @@ import {
   rejectDraftParts,
   type StakePositionDatum,
 } from "@contracts-library/meshjs";
-import { type BuiltTx, toMeshUtxo } from "@meshsdk/core";
+import { type BuiltTx, toMeshUtxo, validity } from "@meshsdk/core";
 
 import { build, chainNow, type Payer, type ProtocolContext, slotStart } from "./context.js";
 import {
@@ -140,6 +140,11 @@ function assertPollAda(built: BuiltTx, pollId: string): void {
   if (ada > MAX_POLL_ADA) throw new Error(`the poll output holds ${ada} lovelace, over the ${MAX_POLL_ADA} the validator allows`);
 }
 
+/** When a disputed question whose poll is gone may expire: the answer, the answer window, then the court's time twice. */
+export function overdueAfter(answeredAt: number, terms: { answerWindow: number; maxCourt: number }): number {
+  return answeredAt + terms.answerWindow + 2 * terms.maxCourt;
+}
+
 async function disputedPoll(ctx: ProtocolContext, proposalId: string): Promise<Poll> {
   const poll = await findPoll(ctx, proposalId);
   if (poll === undefined) throw new Error(`poll ${proposalId} is not open`);
@@ -203,20 +208,27 @@ export async function expire(
   const q = await requireQuestion(ctx, id);
   const { state, terms, question } = q.datum;
   if (state.kind !== "disputed") throw new Error("the question is not disputed");
-  const poll = await disputedPoll(ctx, state.proposalId);
+  const poll = await findPoll(ctx, state.proposalId);
   const validFrom = now ?? (await chainNow(ctx.fetcher));
   const final: State = { kind: "final", answer: "void", evidenceUrl: state.evidenceUrl, how: "expired" };
-  const spec = {
-    script: ctx.scripts.proposal,
-    proposalUtxo: poll.utxo,
-    datum: poll.datum,
-    validFrom,
-  };
-  const closing =
-    poll.datum.status.kind === "Draft"
-      ? rejectDraftParts(spec)
-      : endProposalParts(spec);
-  void phases;
+  let closing: unknown = false;
+  if (poll === undefined) {
+    // The poll is gone (closed on its own, say). The question may still end
+    // once the court's time and a grace period of the same length are over.
+    const overdue = overdueAfter(state.at, terms);
+    if (validFrom < overdue) {
+      throw new Error(`the poll is gone; the question expires after ${overdue}, it is ${validFrom}`);
+    }
+    closing = validity({ from: overdue });
+  } else {
+    const spec = {
+      script: ctx.scripts.proposal,
+      proposalUtxo: poll.utxo,
+      datum: poll.datum,
+      validFrom,
+    };
+    closing = poll.datum.status.kind === "Draft" ? rejectDraftParts(spec) : endProposalParts(spec);
+  }
   return build(
     ctx,
     [
@@ -225,7 +237,7 @@ export async function expire(
       payout(terms.sinkAddress, 2n * terms.bond, id),
       question.reward > 0n && payout(question.requester, question.reward, id),
       closing,
-    ],
+    ] as Entry,
     payer,
   );
 }
