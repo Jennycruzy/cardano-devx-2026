@@ -22,8 +22,11 @@ import { settingsParamsOf } from "./scripts.js";
 // terms new questions are asked under. A question copies the terms when it is
 // asked, so changing Settings never touches a question that already exists.
 
-/** How long a propose transaction stays valid. */
-export const PROPOSE_TTL_MS = 30_000;
+/**
+ * How long a propose transaction stays valid by default. It must outlast
+ * block production plus submission; the apply delay counts from its end.
+ */
+export const PROPOSE_TTL_MS = 120_000;
 
 type Json = { constructor?: number | bigint; fields?: Json[]; int?: number | bigint };
 
@@ -111,14 +114,14 @@ export async function proposeTerms(
   ctx: ProtocolContext,
   payer: Payer,
   terms: Terms,
-  now?: number,
+  options: { now?: number; ttlMs?: number } = {},
 ): Promise<{ built: BuiltTx; applyAfter: number }> {
-  const validFrom = now ?? (await chainNow(ctx.fetcher));
+  const validFrom = options.now ?? (await chainNow(ctx.fetcher));
   const { utxo, datum } = await fetchSettings(ctx);
   const timing = {
     validFrom,
     applyDelay: ctx.params.settingsApplyDelay,
-    ttlMs: PROPOSE_TTL_MS,
+    ttlMs: options.ttlMs ?? PROPOSE_TTL_MS,
   };
   const built = await build(
     ctx,
