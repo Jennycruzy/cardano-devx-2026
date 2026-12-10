@@ -1,0 +1,202 @@
+import {
+  createProposalParts,
+  endProposalParts,
+  nftNameFromRef,
+  type ProposalDatum,
+  rejectDraftParts,
+  type StakePositionDatum,
+} from "@contracts-library/meshjs";
+import { type BuiltTx, toMeshUtxo } from "@meshsdk/core";
+
+import { build, chainNow, type Payer, type ProtocolContext, slotStart } from "./context.js";
+import {
+  findCourtSettings,
+  findPoll,
+  type Poll,
+  phases,
+  type Position,
+  winnerOf,
+} from "./dao.js";
+import { type Verdict, type State, effectOfVerdict } from "./data.js";
+import {
+  addLovelace,
+  feeOf,
+  payerAddress,
+  payout,
+  recordOutput,
+  requireQuestion,
+  questionOutput,
+  spendQuestion,
+} from "./questions.js";
+
+// The court's actions on a question: challenge an answer (which opens a poll),
+// settle by the poll's verdict, or settle a poll that reached no verdict.
+
+/** How long a dispute transaction stays valid; the poll starts when it ends. */
+export const DISPUTE_TTL_MS = 8_000;
+
+/** Index of each verdict among a poll's options. */
+export const OPTION_OF: Record<Verdict, number> = { yes: 0, no: 1, void: 2 };
+
+const VERDICTS: Verdict[] = ["yes", "no", "void"];
+
+/**
+ * Challenge an answer and open a court poll in the same transaction. The
+ * disputer adds an equal bond and backs the poll with `position`, a stake
+ * position of their own that holds at least the court's create threshold.
+ * Returns the unsigned transaction and the id of the new poll.
+ */
+export async function dispute(
+  ctx: ProtocolContext,
+  payer: Payer,
+  id: string,
+  position: Position,
+  now?: number,
+): Promise<{ built: BuiltTx; pollId: string }> {
+  const q = await requireQuestion(ctx, id);
+  const { state, terms } = q.datum;
+  if (state.kind !== "answered") throw new Error("only an answered question can be disputed");
+  const t = now ?? (await chainNow(ctx.fetcher));
+  const startTime = slotStart(ctx.builder, t + DISPUTE_TTL_MS);
+  const pollId = nftNameFromRef({
+    txHash: position.utxo.input.txHash,
+    outputIndex: position.utxo.input.outputIndex,
+  });
+  const { thresholds, timings } = { thresholds: ctx.params.courtThresholds, timings: ctx.params.courtTimings };
+  const stakeDatum: StakePositionDatum = {
+    ...position.datum,
+    locks: [
+      { proposalId: pollId, unlockTime: startTime + timings.draftLength, stake: position.stake },
+      ...position.datum.locks,
+    ],
+  };
+  const proposalDatum: ProposalDatum = {
+    thresholds,
+    timingConfig: timings,
+    startTime,
+    status: { kind: "Draft", cosigningStake: position.stake },
+    results: [terms.effectYes, terms.effectNo, terms.effectVoid],
+  };
+  const disputer = await payerAddress(ctx, payer);
+  const next: State = {
+    kind: "disputed",
+    answer: state.answer,
+    answerer: state.answerer,
+    disputer,
+    at: state.at,
+    evidenceUrl: state.evidenceUrl,
+    proposalId: pollId,
+  };
+  const built = await build(
+    ctx,
+    [
+      spendQuestion(ctx, q, { kind: "dispute" }),
+      questionOutput(ctx, q.datum, next, addLovelace(q.utxo.output.amount, terms.bond)),
+      createProposalParts({
+        proposalScript: ctx.scripts.proposal,
+        stakeScript: ctx.scripts.stake,
+        stakeUtxo: position.utxo,
+        stakeDatum,
+        settingsUtxo: await findCourtSettings(ctx),
+        proposalDatum,
+        validFrom: t,
+        validUntil: startTime,
+        networkId: ctx.networkId,
+      }),
+    ],
+    payer,
+  );
+  return { built, pollId };
+}
+
+async function disputedPoll(ctx: ProtocolContext, proposalId: string): Promise<Poll> {
+  const poll = await findPoll(ctx, proposalId);
+  if (poll === undefined) throw new Error(`poll ${proposalId} is not open`);
+  return poll;
+}
+
+/**
+ * Settle a disputed question by its poll's verdict, in the same transaction
+ * that ends the poll. The poll must be past its tally stage with a winner.
+ * The winner of the question takes both bonds and the reward less the fee.
+ */
+export async function finaliseByCourt(
+  ctx: ProtocolContext,
+  payer: Payer,
+  id: string,
+  now?: number,
+): Promise<{ built: BuiltTx; verdict: Verdict }> {
+  const q = await requireQuestion(ctx, id);
+  const { state, terms, question } = q.datum;
+  if (state.kind !== "disputed") throw new Error("the question is not disputed");
+  const poll = await disputedPoll(ctx, state.proposalId);
+  const option = winnerOf(poll.datum);
+  if (option === null) throw new Error("the poll has no winner; settle it with expire");
+  const verdict = VERDICTS[option]!;
+  const validFrom = now ?? (await chainNow(ctx.fetcher));
+  const fee = feeOf(question.reward, terms.feeBps);
+  const winner = verdict === state.answer ? state.answerer : state.disputer;
+  const final: State = { kind: "final", answer: verdict, evidenceUrl: state.evidenceUrl, how: "court" };
+  const built = await build(
+    ctx,
+    [
+      spendQuestion(ctx, q, { kind: "finaliseByCourt" }),
+      recordOutput(ctx, q, final),
+      payout(winner, 2n * terms.bond + question.reward - fee, id),
+      fee > 0n && payout(terms.feeAddress, fee, id),
+      endProposalParts({
+        script: ctx.scripts.proposal,
+        proposalUtxo: poll.utxo,
+        datum: poll.datum,
+        validFrom,
+        winnerEffect: { script: ctx.scripts.effects[verdict] },
+      }),
+    ],
+    payer,
+  );
+  return { built, verdict };
+}
+
+/**
+ * Settle a disputed question whose poll reached no verdict: the draft was
+ * never accepted (rejected), or the poll ended with no winner (no votes, a
+ * tie, or too few). Both bonds go to the sink, the reward returns to the
+ * requester, and the question is recorded as void.
+ */
+export async function expire(
+  ctx: ProtocolContext,
+  payer: Payer,
+  id: string,
+  now?: number,
+): Promise<BuiltTx> {
+  const q = await requireQuestion(ctx, id);
+  const { state, terms, question } = q.datum;
+  if (state.kind !== "disputed") throw new Error("the question is not disputed");
+  const poll = await disputedPoll(ctx, state.proposalId);
+  const validFrom = now ?? (await chainNow(ctx.fetcher));
+  const final: State = { kind: "final", answer: "void", evidenceUrl: state.evidenceUrl, how: "expired" };
+  const spec = {
+    script: ctx.scripts.proposal,
+    proposalUtxo: poll.utxo,
+    datum: poll.datum,
+    validFrom,
+  };
+  const closing =
+    poll.datum.status.kind === "Draft"
+      ? rejectDraftParts(spec)
+      : endProposalParts(spec);
+  void phases;
+  return build(
+    ctx,
+    [
+      spendQuestion(ctx, q, { kind: "expire" }),
+      recordOutput(ctx, q, final),
+      payout(terms.sinkAddress, 2n * terms.bond, id),
+      question.reward > 0n && payout(question.requester, question.reward, id),
+      closing,
+    ],
+    payer,
+  );
+}
+
+
