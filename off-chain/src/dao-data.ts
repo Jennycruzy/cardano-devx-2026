@@ -90,3 +90,30 @@ export function decodeVoteDatum(cbor: string): VoteDatum {
     stake: big(field(j, 3)),
   };
 }
+
+/** The court's settings as stored on chain: its thresholds, phase lengths and validator hashes, and any proposed change. */
+export function decodeCourtSettings(cbor: string) {
+  const j = deserializeDatum<Json>(cbor);
+  const current = field(j, 0);
+  const th = field(current, 0);
+  const tm = field(current, 1);
+  return {
+    thresholds: {
+      create: big(field(th, 0)),
+      cosign: big(field(th, 1)),
+      accept: big(field(th, 2)),
+      vote: big(field(th, 3)),
+      execute: big(field(th, 4)),
+    },
+    timings: {
+      draftLength: int(field(tm, 0)),
+      votingLength: int(field(tm, 1)),
+      tallyLength: int(field(tm, 2)),
+    },
+    stakeValidator: bytes(field(current, 2)),
+    proposalValidator: bytes(field(current, 3)),
+    voteValidator: bytes(field(current, 4)),
+    /** A change waiting to be applied: always absent in a court that was launched through the gate. */
+    pending: idx(field(j, 1)) === 0,
+  };
+}

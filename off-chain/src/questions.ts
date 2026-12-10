@@ -31,8 +31,8 @@ import {
   type ProtocolContext,
   slotStart,
 } from "./context.js";
-import { fetchSettings } from "./settings.js";
-import { addressOf } from "./scripts.js";
+import { fetchSettings, type SettingsState } from "./settings.js";
+import { addressOf, assertTermsNameOurEffects } from "./scripts.js";
 
 // One builder per action on a question: ask, cancelAsk, answer,
 // finaliseUnchallenged. The court's actions (dispute, finaliseByCourt, expire)
@@ -146,16 +146,19 @@ export const spendQuestion = (ctx: ProtocolContext, q: QuestionUtxo, action: Act
 /**
  * Ask a question: mint its token and lock the reward and the record's
  * lovelace at the answer script, under the terms Settings holds right now.
- * Returns the question's id (its token name).
+ * Returns the question's id (its token name), and the terms Settings will
+ * switch to when a proposal is waiting to apply (`pending`), so a caller can
+ * show them before the question is asked.
  */
 export async function ask(
   ctx: ProtocolContext,
   payer: Payer,
   question: Question,
   seed?: { txHash: string; outputIndex: number },
-): Promise<{ built: BuiltTx; id: string }> {
+): Promise<{ built: BuiltTx; id: string; pending: SettingsState["pending"] }> {
   const settings = await fetchSettings(ctx);
   const terms = settings.state.terms;
+  assertTermsNameOurEffects(terms, ctx.scripts);
   const seedUtxo =
     seed ??
     (await ctx.builder.readPayer(payer)).utxos.find((u) => Object.keys(u.value).length === 1);
@@ -178,7 +181,7 @@ export async function ask(
       datum: { type: "inline", data: datumToData(datum) },
     }),
   ];
-  return { built: await build(ctx, parts, payer), id };
+  return { built: await build(ctx, parts, payer), id, pending: settings.state.pending };
 }
 
 // ------------------------------------------------------------- cancel ask

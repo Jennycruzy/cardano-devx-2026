@@ -20,7 +20,7 @@ import {
 } from "@meshsdk/core";
 
 import { type Blueprint, findValidator, requireBlueprint } from "./blueprint.js";
-import { type Verdict } from "./data.js";
+import { type Terms, type Verdict } from "./data.js";
 
 /** Plutus language version of every validator. */
 export const LANGUAGE_VERSION = "V3" as const;
@@ -167,4 +167,21 @@ export function courtSettingsValue(p: ProtocolParams, scripts: ProtocolScripts) 
     voteValidator: scripts.vote.hash,
   };
   return daoSettingsToData(settings);
+}
+
+/**
+ * The terms must name exactly the three effects this deployment derives: a
+ * verdict whose effect is another script could never settle its question.
+ */
+export function assertTermsNameOurEffects(terms: Terms, scripts: ProtocolScripts): void {
+  const wanted = {
+    effectYes: scripts.effects.yes.hash,
+    effectNo: scripts.effects.no.hash,
+    effectVoid: scripts.effects.void.hash,
+  };
+  for (const [field, hash] of Object.entries(wanted) as [keyof typeof wanted, string][]) {
+    if (terms[field] !== hash) {
+      throw new Error(`terms.${field} is ${terms[field]}, but the derived effect is ${hash}`);
+    }
+  }
 }

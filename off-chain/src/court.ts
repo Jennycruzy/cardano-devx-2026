@@ -9,6 +9,7 @@ import {
 import { type BuiltTx, toMeshUtxo, validity } from "@meshsdk/core";
 
 import { assertTimingFits, build, chainNow, nowOf, type Payer, type ProtocolContext, slotStart } from "./context.js";
+import { decodeCourtSettings } from "./dao-data.js";
 import {
   findCourtSettings,
   findPoll,
@@ -55,13 +56,15 @@ export async function dispute(
   const { state, terms } = q.datum;
   if (state.kind !== "answered") throw new Error("only an answered question can be disputed");
   const t = now ?? (await nowOf(ctx));
-  assertTimingFits(ctx.timing, terms, ctx.params.courtTimings);
+  // The court's own settings decide the poll, not what this client was told.
+  const court = decodeCourtSettings((await findCourtSettings(ctx)).output.plutusData!);
+  assertTimingFits(ctx.timing, terms, court.timings);
   const startTime = slotStart(ctx.builder, t + ctx.timing.disputeTtlMs);
   const pollId = nftNameFromRef({
     txHash: position.utxo.input.txHash,
     outputIndex: position.utxo.input.outputIndex,
   });
-  const { thresholds, timings } = { thresholds: ctx.params.courtThresholds, timings: ctx.params.courtTimings };
+  const { thresholds, timings } = court;
   const stakeDatum: StakePositionDatum = {
     ...position.datum,
     locks: [

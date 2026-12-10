@@ -2,6 +2,8 @@ import {
   type DaoSettings,
   launchParts,
   registerWithdrawalScript,
+  SETTINGS_TOKEN_NAME,
+  settingsScriptAddress,
 } from "@contracts-library/meshjs";
 import {
   type BuiltTx,
@@ -20,10 +22,12 @@ import {
   type ProtocolContext,
   type RefScripts,
 } from "./context.js";
+import { decodeCourtSettings } from "./dao-data.js";
 import { type Terms } from "./data.js";
-import { launchSettings } from "./settings.js";
+import { decodeSettings, launchSettings } from "./settings.js";
 import {
   addressOf,
+  assertTermsNameOurEffects,
   courtSettingsValue,
   deriveScripts,
   type OutRef,
@@ -67,23 +71,6 @@ const REF_BATCHES = (s: ProtocolScripts): Script[][] => [
   [s.effects.yes, s.effects.no, s.effects.void],
 ];
 
-/**
- * The terms must name exactly the three effects this deployment derives: a
- * verdict whose effect is another script could never settle its question.
- */
-export function assertTermsNameOurEffects(terms: Terms, scripts: ProtocolScripts): void {
-  const wanted = {
-    effectYes: scripts.effects.yes.hash,
-    effectNo: scripts.effects.no.hash,
-    effectVoid: scripts.effects.void.hash,
-  };
-  for (const [field, hash] of Object.entries(wanted) as [keyof typeof wanted, string][]) {
-    if (terms[field] !== hash) {
-      throw new Error(`terms.${field} is ${terms[field]}, but the derived effect is ${hash}`);
-    }
-  }
-}
-
 const UNSUPPORTED = /unsupported|not supported|not implemented/i;
 const NOT_FOUND = /404|not found|not registered/i;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -99,7 +86,7 @@ export async function assertEffectsRegistered(
   fetcher: IFetcher,
   networkId: 0 | 1,
   scripts: ProtocolScripts,
-  registrationTx: string,
+  registrationTx: string | undefined,
   options: { attempts?: number; delayMs?: number } = {},
 ): Promise<void> {
   const attempts = options.attempts ?? 10;
@@ -114,7 +101,7 @@ export async function assertEffectsRegistered(
       } catch (e) {
         const message = messageOf(e);
         if (UNSUPPORTED.test(message) && !NOT_FOUND.test(message)) {
-          await assertTxOnChain(fetcher, registrationTx);
+          if (registrationTx !== undefined) await assertTxOnChain(fetcher, registrationTx);
           return;
         }
         lastError = message;
@@ -237,4 +224,49 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
   return { ctx, steps };
 }
 
+export { assertTermsNameOurEffects };
 export type { DaoSettings };
+
+/**
+ * Check a deployment against the chain, trusting nothing but the parameters:
+ * the court's settings exist once, hold exactly the thresholds, phase lengths
+ * and validators the parameters name, and have no change waiting. A court
+ * whose settings token exists was launched through its one-shot seed, so the
+ * seed is spent. Our Settings must name the derived effects, and every effect
+ * credential must be registered. Throws on the first difference.
+ */
+export async function verifyDeployment(
+  params: ProtocolParams,
+  fetcher: IFetcher,
+  networkId: 0 | 1,
+): Promise<void> {
+  const scripts = deriveScripts(params);
+  const courtAddress = settingsScriptAddress(scripts.courtSettings, networkId);
+  const token = scripts.courtSettings.hash + SETTINGS_TOKEN_NAME;
+  const held = (await fetcher.fetchAddressUTxOs(courtAddress, token)).filter(
+    (u) => u.output.plutusData !== undefined,
+  );
+  if (held.length !== 1) {
+    throw new Error(`expected one court settings output at ${courtAddress}, found ${held.length}`);
+  }
+  const court = decodeCourtSettings(held[0]!.output.plutusData!);
+  const text = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
+  const same = (a: unknown, b: unknown) => text(a) === text(b);
+  if (court.pending) throw new Error("the court settings have a change waiting to apply");
+  if (!same(court.thresholds, params.courtThresholds)) throw new Error("the court's thresholds differ from the parameters");
+  if (!same(court.timings, params.courtTimings)) throw new Error("the court's phase lengths differ from the parameters");
+  if (court.stakeValidator !== scripts.stake.hash || court.proposalValidator !== scripts.proposal.hash || court.voteValidator !== scripts.vote.hash) {
+    throw new Error("the court's settings name other validators than the derived ones");
+  }
+
+  const ours = (
+    await fetcher.fetchAddressUTxOs(
+      settingsScriptAddress(scripts.settings, networkId),
+      scripts.settings.hash + SETTINGS_TOKEN_NAME,
+    )
+  ).find((u) => u.output.plutusData !== undefined);
+  if (ours === undefined) throw new Error("our Settings are not on chain");
+  assertTermsNameOurEffects(decodeSettings(ours.output.plutusData!, networkId).state.terms, scripts);
+
+  await assertEffectsRegistered(fetcher, networkId, scripts, undefined);
+}
