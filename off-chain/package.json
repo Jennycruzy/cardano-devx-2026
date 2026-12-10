@@ -1,7 +1,7 @@
 {
   "name": "cardano-devx-2026-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for cardano-devx-2026 — importable as a library",
+  "description": "Transaction builders for standing-answer (bonded answers with a court) - importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -28,8 +28,6 @@
     "build": "tsc",
     "pretypecheck": "npm run bundle-blueprint",
     "typecheck": "tsc --noEmit",
-    "prestart": "npm run bundle-blueprint",
-    "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
     "test": "vitest run --passWithNoTests"
   },
