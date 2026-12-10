@@ -203,7 +203,7 @@ export function actionToData(a: Action): Data {
 
 // ---------------------------------------------------------------- decoding
 
-type Json = {
+export type Json = {
   constructor?: number | bigint;
   fields?: Json[];
   int?: number | bigint;
@@ -211,25 +211,25 @@ type Json = {
   list?: Json[];
 };
 
-const idx = (j: Json | undefined): number => {
+export const idx = (j: Json | undefined): number => {
   const c = j?.constructor;
   if (typeof c !== "number" && typeof c !== "bigint") throw new Error("not a constructor");
   return Number(c);
 };
-const field = (j: Json, i: number): Json => {
+export const field = (j: Json, i: number): Json => {
   const f = j.fields?.[i];
   if (f === undefined) throw new Error(`missing field ${i}`);
   return f;
 };
-const int = (j: Json): number => {
+export const int = (j: Json): number => {
   if (j.int === undefined) throw new Error("not an integer");
   return Number(j.int);
 };
-const big = (j: Json): bigint => {
+export const big = (j: Json): bigint => {
   if (j.int === undefined) throw new Error("not an integer");
   return BigInt(j.int);
 };
-const bytes = (j: Json): string => {
+export const bytes = (j: Json): string => {
   if (j.bytes === undefined) throw new Error("not a byte string");
   return j.bytes;
 };
@@ -253,7 +253,7 @@ export function addressFromJson(j: Json, networkId = 0): string {
   return serializeAddressObj(obj, networkId);
 }
 
-const verdictFromJson = (j: Json): Verdict => {
+export const verdictFromJson = (j: Json): Verdict => {
   const v = VERDICTS[idx(j)];
   if (v === undefined) throw new Error("unknown verdict");
   return v;

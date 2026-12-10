@@ -16,3 +16,4 @@ export * from "./settings.js";
 export * from "./questions.js";
 export * from "./dao.js";
 export * from "./court.js";
+export * from "./bet.js";
