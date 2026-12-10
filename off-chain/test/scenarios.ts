@@ -220,14 +220,8 @@ async function openDispute(w: World, size: Size, positions: bigint[]) {
   return { id, pollId, held, disputeTx };
 }
 
-/**
- * E2 / E3 / E10: one real dispute from Ask to the court's verdict. Ask, a
- * wrong Answer, Dispute (our spend, the court's stake spend and the poll
- * mint in one transaction), AcceptDraft, a vote from a second position,
- * EndVotingStage, TallyVotes, then EndProposal + the effect +
- * FinaliseByCourt in one transaction.
- */
-export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "normal") {
+/** A dispute taken as far as a tallied poll: voted, ended, counted, waiting for its tally stage to close. */
+export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = "normal") {
   const ctx = ctxOf(w);
   const { actors, env } = w;
   const { id, pollId, held, disputeTx } = await openDispute(w, size, [100n, 200n]);
@@ -246,8 +240,22 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
 
   poll = await pollOf(w, pollId);
   await env.send(await tally(ctx, actors.keeper, poll, await findVotes(ctx, pollId)), "tally");
+  return { id, pollId, disputeTx, tallyEnd: phases(poll.datum).tallyEnd };
+}
 
-  await env.waitUntil(phases(poll.datum).tallyEnd);
+/**
+ * E2 / E3 / E10: one real dispute from Ask to the court's verdict. Ask, a
+ * wrong Answer, Dispute (our spend, the court's stake spend and the poll
+ * mint in one transaction), AcceptDraft, a vote from a second position,
+ * EndVotingStage, TallyVotes, then EndProposal + the effect +
+ * FinaliseByCourt in one transaction.
+ */
+export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "normal") {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const { id, pollId, disputeTx, tallyEnd } = await courtUntilTallied(w, chosen, size);
+
+  await env.waitUntil(tallyEnd);
   const { built: finaliseTx, verdict } = await finaliseByCourt(ctx, actors.keeper, id);
   expect(verdict).toBe(chosen);
   await env.send(finaliseTx, "finalise-by-court");
