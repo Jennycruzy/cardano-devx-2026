@@ -15,18 +15,12 @@ import {
   termsFromSettings,
   type Terms,
 } from "./data.js";
-import { build, chainNow, type Payer, type ProtocolContext } from "./context.js";
+import { build, chainNow, nowOf, type Payer, type ProtocolContext } from "./context.js";
 import { settingsParamsOf } from "./scripts.js";
 
 // Our Settings: a contracts-library Settings instance whose value is the
 // terms new questions are asked under. A question copies the terms when it is
 // asked, so changing Settings never touches a question that already exists.
-
-/**
- * How long a propose transaction stays valid by default. It must outlast
- * block production plus submission; the apply delay counts from its end.
- */
-export const PROPOSE_TTL_MS = 120_000;
 
 type Json = { constructor?: number | bigint; fields?: Json[]; int?: number | bigint };
 
@@ -116,12 +110,12 @@ export async function proposeTerms(
   terms: Terms,
   options: { now?: number; ttlMs?: number } = {},
 ): Promise<{ built: BuiltTx; applyAfter: number }> {
-  const validFrom = options.now ?? (await chainNow(ctx.fetcher));
+  const validFrom = options.now ?? (await nowOf(ctx));
   const { utxo, datum } = await fetchSettings(ctx);
   const timing = {
     validFrom,
     applyDelay: ctx.params.settingsApplyDelay,
-    ttlMs: options.ttlMs ?? PROPOSE_TTL_MS,
+    ttlMs: options.ttlMs ?? ctx.timing.proposeTtlMs,
   };
   const built = await build(
     ctx,

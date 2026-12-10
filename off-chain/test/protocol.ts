@@ -7,6 +7,7 @@ import {
   resolveScriptHash,
 } from "@meshsdk/core";
 
+import { LOCAL_TIMING } from "../src/context.js";
 import { deploy, type Deployment } from "../src/deploy.js";
 import type { Terms } from "../src/data.js";
 import type { ProtocolParams, ProtocolScripts } from "../src/scripts.js";
@@ -23,7 +24,7 @@ export const COURT_TOKEN = {
 /** The court's thresholds and phase lengths on a devnet: ten-odd second phases. */
 export const COURT = {
   thresholds: { create: 100n, cosign: 50n, accept: 100n, vote: 50n, execute: 150n },
-  timings: { draftLength: 12_000, votingLength: 12_000, tallyLength: 12_000 },
+  timings: { draftLength: 25_000, votingLength: 12_000, tallyLength: 12_000 },
 };
 
 export const BOND = 5_000_000n;
@@ -111,6 +112,7 @@ export async function bringUp(env: Env): Promise<Protocol> {
     builder: env.builder,
     fetcher: env.fetcher,
     networkId: env.networkId,
+    timing: LOCAL_TIMING,
     params,
     terms,
     payer: deployer,

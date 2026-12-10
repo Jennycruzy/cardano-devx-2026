@@ -8,7 +8,7 @@ import {
 } from "@contracts-library/meshjs";
 import { type BuiltTx, toMeshUtxo, validity } from "@meshsdk/core";
 
-import { build, chainNow, type Payer, type ProtocolContext, slotStart } from "./context.js";
+import { assertTimingFits, build, chainNow, nowOf, type Payer, type ProtocolContext, slotStart } from "./context.js";
 import {
   findCourtSettings,
   findPoll,
@@ -33,9 +33,6 @@ import {
 // The court's actions on a question: challenge an answer (which opens a poll),
 // settle by the poll's verdict, or settle a poll that reached no verdict.
 
-/** How long a dispute transaction stays valid; the poll starts when it ends. */
-export const DISPUTE_TTL_MS = 8_000;
-
 /** Index of each verdict among a poll's options. */
 export const OPTION_OF: Record<Verdict, number> = { yes: 0, no: 1, void: 2 };
 
@@ -57,8 +54,9 @@ export async function dispute(
   const q = await requireQuestion(ctx, id);
   const { state, terms } = q.datum;
   if (state.kind !== "answered") throw new Error("only an answered question can be disputed");
-  const t = now ?? (await chainNow(ctx.fetcher));
-  const startTime = slotStart(ctx.builder, t + DISPUTE_TTL_MS);
+  const t = now ?? (await nowOf(ctx));
+  assertTimingFits(ctx.timing, terms, ctx.params.courtTimings);
+  const startTime = slotStart(ctx.builder, t + ctx.timing.disputeTtlMs);
   const pollId = nftNameFromRef({
     txHash: position.utxo.input.txHash,
     outputIndex: position.utxo.input.outputIndex,

@@ -13,7 +13,9 @@ import {
 } from "@meshsdk/core";
 
 import {
+  assertTimingFits,
   protocolContext,
+  type Timing,
   type Payer,
   type ProtocolContext,
   type RefScripts,
@@ -41,6 +43,8 @@ export type DeployInput = {
   builder: TxBuilder;
   fetcher: IFetcher;
   networkId: 0 | 1;
+  /** Transaction lifetimes; public networks by default. */
+  timing?: Timing;
   params: ProtocolParams;
   /** Builds the terms from the derived scripts (they name the effects). */
   terms: (scripts: ProtocolScripts) => Terms;
@@ -109,10 +113,12 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
     builder: input.builder,
     fetcher: input.fetcher,
     networkId: input.networkId,
+    timing: input.timing,
     params,
     scripts,
   });
   assertTermsNameOurEffects(input.terms(scripts), scripts);
+  assertTimingFits(ctx.timing, input.terms(scripts), params.courtTimings);
   const steps: Record<string, string> = {};
   const run = async (step: string, built: BuiltTx) => {
     await send(built, step);

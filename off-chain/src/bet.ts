@@ -31,7 +31,7 @@ import {
   verdictFromJson,
   verdictToData,
 } from "./data.js";
-import { build, chainNow, lovelaceOf, type Payer, type ProtocolContext, slotStart } from "./context.js";
+import { build, chainNow, lovelaceOf, nowOf, type Payer, type ProtocolContext, slotStart } from "./context.js";
 import {
   findQuestion,
   keyHashOf,
@@ -58,9 +58,6 @@ export const MIN_BET_FEE = 1_200_000n;
 
 /** Time after the question's latest court before a matched bet can be refunded. */
 export const BET_MARGIN_MS = 604_800_000;
-
-/** How long a Take stays valid, at most, in ms. */
-export const TAKE_TTL_MS = 30_000;
 
 // ------------------------------------------------------------------- types
 
@@ -325,8 +322,8 @@ export async function take(
     stake: offered.stake,
     settleBy: settleByOf(q.datum),
   };
-  const now = input.now ?? (await chainNow(ctx.fetcher));
-  const until = Math.min(offered.takerBy, now + TAKE_TTL_MS);
+  const now = input.now ?? (await nowOf(ctx));
+  const until = Math.min(offered.takerBy, now + ctx.timing.takeTtlMs);
   const built = await build(
     ctx,
     [

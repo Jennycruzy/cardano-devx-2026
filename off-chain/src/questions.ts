@@ -26,7 +26,7 @@ import {
 } from "./data.js";
 import {
   build,
-  chainNow,
+  nowOf,
   type Payer,
   type ProtocolContext,
   slotStart,
@@ -40,9 +40,6 @@ import { addressOf } from "./scripts.js";
 //
 // Every builder returns the built, UNSIGNED transaction: `await built.sign()`
 // then `await built.submit()`.
-
-/** How long an answering transaction stays valid, in ms. */
-export const ANSWER_TTL_MS = 30_000;
 
 /** The address every question lives at. */
 export const answerAddress = (ctx: ProtocolContext) => addressOf(ctx.scripts.answer, ctx.networkId);
@@ -199,11 +196,11 @@ export async function cancelAsk(
   const q = await requireQuestion(ctx, id);
   if (q.datum.state.kind !== "open") throw new Error("only an open question can be cancelled");
   const { question } = q.datum;
-  const t = now ?? (await chainNow(ctx.fetcher));
+  const t = now ?? (await nowOf(ctx));
   const window =
     t < question.eventTime
       ? // a short window: a bound far ahead can not be turned into a time by the node
-        validity({ until: Math.min(question.eventTime - 1, t + ANSWER_TTL_MS) })
+        validity({ until: Math.min(question.eventTime - 1, t + ctx.timing.answerTtlMs) })
       : validity({ from: question.answerBy + 1 });
   const lovelace = BigInt(q.utxo.output.amount.find((a) => a.unit === "lovelace")!.quantity);
   return build(
@@ -240,8 +237,8 @@ export async function answer(
   const q = await requireQuestion(ctx, id);
   if (q.datum.state.kind !== "open") throw new Error("the question is not open");
   const { question, terms } = q.datum;
-  const t = now ?? (await chainNow(ctx.fetcher));
-  const until = Math.min(question.answerBy, t + ANSWER_TTL_MS);
+  const t = now ?? (await nowOf(ctx));
+  const until = Math.min(question.answerBy, t + ctx.timing.answerTtlMs);
   const at = slotStart(ctx.builder, until);
   const answerer = input.answerer ?? (await payerAddress(ctx, payer));
   const evidenceUrl = input.evidenceUrl ?? "";
