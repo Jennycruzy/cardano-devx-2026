@@ -202,7 +202,8 @@ export async function cancelAsk(
   const t = now ?? (await chainNow(ctx.fetcher));
   const window =
     t < question.eventTime
-      ? validity({ until: question.eventTime - 1 })
+      ? // a short window: a bound far ahead can not be turned into a time by the node
+        validity({ until: Math.min(question.eventTime - 1, t + ANSWER_TTL_MS) })
       : validity({ from: question.answerBy + 1 });
   const lovelace = BigInt(q.utxo.output.amount.find((a) => a.unit === "lovelace")!.quantity);
   return build(
