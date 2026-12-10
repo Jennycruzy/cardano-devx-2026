@@ -5,6 +5,7 @@ import {
   type PartEntry,
   type TxBuilder,
   type TxWallet,
+  type Utxo,
   type UTxO,
 } from "@meshsdk/core";
 
@@ -17,7 +18,7 @@ export type Provider = IFetcher & ISubmitter;
 export type Payer = TxWallet;
 
 /** A deployed reference script: the output that holds it. */
-export type RefScript = { txHash: string; outputIndex: number; size: number };
+export type RefScript = { txHash: string; outputIndex: number };
 
 /** Reference scripts by script hash. Optional: a script without one is attached. */
 export type RefScripts = Record<string, RefScript>;
@@ -74,7 +75,6 @@ export function useRefs(parts: readonly PartEntry[] | PartEntry, refs: RefScript
               input: { transaction_id: ref.txHash, index: ref.outputIndex },
               version: script.version,
               scriptHash: hash,
-              scriptSize: ref.size,
             },
           },
         } as unknown as PartEntry,
@@ -85,13 +85,18 @@ export function useRefs(parts: readonly PartEntry[] | PartEntry, refs: RefScript
   return visit(parts as PartEntry);
 }
 
-/** The reference script input for `hash`, or the attached script itself. */
+/**
+ * Build `parts` with `payer` paying. Scripts that have a deployed reference
+ * are referenced instead of attached. `canSelect` limits which of the
+ * payer's outputs may be spent to pay.
+ */
 export function build(
   ctx: ProtocolContext,
   parts: PartEntry,
   payer: Payer,
+  canSelect?: (utxo: Utxo) => boolean,
 ): Promise<BuiltTx> {
-  return ctx.builder.build(useRefs(parts, ctx.refs), { payer });
+  return ctx.builder.build(useRefs(parts, ctx.refs), { payer, ...(canSelect && { canSelect }) });
 }
 
 /** POSIX ms of the latest block: the chain's "now". */

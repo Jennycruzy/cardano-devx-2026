@@ -10,5 +10,6 @@ export * from "./blueprint.js";
 export * from "./context.js";
 export * from "./dao-data.js";
 export * from "./data.js";
+export * from "./deploy.js";
 export * from "./scripts.js";
 export * from "./settings.js";

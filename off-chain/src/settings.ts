@@ -8,7 +8,7 @@ import {
   type SettingsDatum,
   settingsScriptAddress,
 } from "@contracts-library/meshjs";
-import { type BuiltTx, deserializeDatum, type UTxO } from "@meshsdk/core";
+import { type BuiltTx, deserializeDatum, type Utxo, type UTxO } from "@meshsdk/core";
 
 import {
   answerSettingsToData,
@@ -85,6 +85,7 @@ export async function launchSettings(
   payer: Payer,
   terms: Terms,
   seed: UTxO,
+  canSelect?: (utxo: Utxo) => boolean,
 ): Promise<BuiltTx> {
   const auth = { kind: "key", hash: ctx.params.settingsAuthKeyHash } as const;
   return build(
@@ -98,6 +99,7 @@ export async function launchSettings(
       minUtxoLovelace: 4_000_000n,
     }),
     payer,
+    canSelect,
   );
 }
 
