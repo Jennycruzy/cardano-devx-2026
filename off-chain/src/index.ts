@@ -13,3 +13,4 @@ export * from "./data.js";
 export * from "./deploy.js";
 export * from "./scripts.js";
 export * from "./settings.js";
+export * from "./questions.js";
