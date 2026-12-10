@@ -57,9 +57,9 @@ const ada = (n: number) => BigInt(n) * 1_000_000n;
 /** A fresh set of people. Scenarios that run side by side must not share wallets. */
 export async function newActors(env: Env): Promise<Actors> {
   const [requester, answerer, judge, keeper] = [
-    await env.newWallet(ada(300), ada(300), ada(150)),
+    await env.newWallet(ada(300), ada(200)),
     await env.newWallet(ada(200), ada(100)),
-    await env.newWallet(...Array.from({ length: 8 }, () => ada(60))),
+    await env.newWallet(...Array.from({ length: 6 }, () => ada(60))),
     await env.newWallet(ada(200), ada(100)),
   ];
   await giveCourtTokens(env, judge!, 1_000n);

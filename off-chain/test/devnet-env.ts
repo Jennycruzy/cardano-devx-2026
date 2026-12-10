@@ -146,7 +146,7 @@ export async function devnetEnv(): Promise<Env> {
               await sleep(1500 * attempt);
             }
           }
-          await sleep(1200);
+          await sleep(500);
         });
       }
       const deadline = Date.now() + 60_000;
