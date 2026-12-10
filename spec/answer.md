@@ -205,6 +205,14 @@ and the poll is still unspent, the question stays disputed until someone
 settles the poll; once the poll is gone by any other route, the question
 expires as Void and both bonds go to the sink.
 
+This path relies on one assumption: a keeper, or the winner of the question,
+submits FinaliseByCourt within the grace after the tally ends. The grace is
+`max_court`; pick a generous one on a public network (hours, not seconds). The
+SDK enforces the other half: `expire` takes the no-poll path only when the
+history of the poll token shows its burn on chain. A poll that an indexer does
+not list, or a history that can not be read, is refused rather than treated as
+closed.
+
 ### Record and payouts
 
 - The Final record holds at least `record_ada` lovelace plus exactly the

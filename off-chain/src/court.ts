@@ -13,6 +13,7 @@ import {
   findCourtSettings,
   findPoll,
   type Poll,
+  pollBurnConfirmed,
   phases,
   type Position,
   winnerOf,
@@ -213,8 +214,17 @@ export async function expire(
   const final: State = { kind: "final", answer: "void", evidenceUrl: state.evidenceUrl, how: "expired" };
   let closing: unknown = false;
   if (poll === undefined) {
-    // The poll is gone (closed on its own, say). The question may still end
-    // once the court's time and a grace period of the same length are over.
+    // The poll is gone. Only a poll the chain's history shows as burned may
+    // be treated as closed on its own: an indexer that does not list the poll
+    // proves nothing, and sending the bonds to the sink on a gap would punish
+    // two honest parties.
+    if (!(await pollBurnConfirmed(ctx, state.proposalId))) {
+      throw new Error(
+        `poll ${state.proposalId} is not listed, but its burn is not confirmed on chain; refusing to expire the question`,
+      );
+    }
+    // The question may still end once the court's time and a grace period
+    // of the same length are over.
     const overdue = overdueAfter(state.at, terms);
     if (validFrom < overdue) {
       throw new Error(`the poll is gone; the question expires after ${overdue}, it is ${validFrom}`);

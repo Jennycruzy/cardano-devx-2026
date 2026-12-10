@@ -12,8 +12,9 @@ import {
 } from "../src/bet.js";
 
 import { build, chainNow, slotStart } from "../src/context.js";
-import { dispute, expire } from "../src/court.js";
-import { acceptDraft, tally } from "../src/dao.js";
+import { dispute, expire, overdueAfter } from "../src/court.js";
+import { endProposalParts } from "@contracts-library/meshjs";
+import { acceptDraft, endVoting, phases, proposalAddress, tally } from "../src/dao.js";
 import {
   answer,
   ask,
@@ -148,6 +149,68 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const { id, tallyEnd } = await courtUntilTallied(w, "no");
     await env.waitUntil(tallyEnd);
     await failsWith("expire a poll that has a winner", expire(ctx, w.actors.keeper, id));
+  });
+
+  it("expire_refuses_a_poll_the_indexer_does_not_list_unless_its_burn_is_confirmed", async () => {
+    const w = await world();
+    const ctx = ctxOf(w);
+    const id = await askNow(w);
+    await answerAs(w, id, "yes");
+    const [position] = await stakePositions(w, 100n);
+    const { built, pollId } = await dispute(ctx, w.actors.judge, id, position!);
+    await env.send(built, "dispute");
+    // an indexer that has lost the poll: it is still on chain, nothing burned it
+    const gap = Object.create(ctx.fetcher) as typeof ctx.fetcher;
+    gap.fetchAddressUTxOs = async (address, asset) =>
+      address === proposalAddress(ctx) ? [] : ctx.fetcher.fetchAddressUTxOs(address, asset);
+    const blind = { ...ctx, fetcher: gap };
+    const q = await requireQuestion(ctx, id);
+    const late = overdueAfter(
+      (q.datum.state as { at: number }).at,
+      q.datum.terms,
+    );
+    const message = await failsWith("expire on a gap in the indexer", expire(blind, w.actors.keeper, id, late + 1));
+    expect(message).toContain("burn is not confirmed");
+  });
+
+  it("expire_refuses_a_closed_poll_while_the_token_history_can_not_be_read", async () => {
+    const w = await world();
+    const ctx = ctxOf(w);
+    const id = await askNow(w);
+    await answerAs(w, id, "yes");
+    const [position] = await stakePositions(w, 100n);
+    const { built, pollId } = await dispute(ctx, w.actors.judge, id, position!);
+    await env.send(built, "dispute");
+    const poll = await pollOf(w, pollId);
+    await env.send(await acceptDraft(ctx, w.actors.keeper, poll), "accept-draft");
+    await env.waitUntil(phases(poll.datum).votingEnd);
+    await env.send(await endVoting(ctx, w.actors.keeper, await pollOf(w, pollId)), "end-voting");
+    await env.waitUntil(phases(poll.datum).tallyEnd);
+    const lone = await pollOf(w, pollId);
+    await env.send(
+      await build(
+        ctx,
+        endProposalParts({
+          script: ctx.scripts.proposal,
+          proposalUtxo: lone.utxo,
+          datum: lone.datum,
+          validFrom: await chainNow(env.fetcher),
+        }),
+        w.actors.keeper,
+      ),
+      "close-poll",
+    );
+    const q = await requireQuestion(ctx, id);
+    const late = overdueAfter((q.datum.state as { at: number }).at, q.datum.terms);
+    await env.waitUntil(late + 1_000);
+    env.sim.historyDown = true;
+    try {
+      const message = await failsWith("expire with no history", expire(ctx, w.actors.keeper, id));
+      expect(message).toContain("burn is not confirmed");
+    } finally {
+      env.sim.historyDown = false;
+    }
+    await env.send(await expire(ctx, w.actors.keeper, id), "expire");
   });
 
   it("the_court_settings_can_not_be_changed", async () => {
