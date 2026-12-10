@@ -339,6 +339,22 @@ test dispute_without_a_poll_output_fails() fail {
   do_dispute(Transaction { ..tx, outputs: [cont, stake] })
 }
 
+/// A poll behind a stake credential of the disputer's choosing would not be
+/// found by anything that lists polls at the court's address.
+test dispute_with_the_poll_behind_a_stake_credential_fails() fail {
+  do_dispute(
+    with_poll(
+      Output {
+        ..proposal_output(draft_datum()),
+        address: address.from_script(proposal_policy)
+          |> address.with_delegation_key(
+              #"03030303030303030303030303030303030303030303030303030303",
+            ),
+      },
+    ),
+  )
+}
+
 test dispute_with_the_poll_at_another_address_fails() fail {
   do_dispute(
     with_poll(

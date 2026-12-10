@@ -402,7 +402,7 @@ fn dispute(own: Own, tx: Transaction, proposal_policy: PolicyId) -> Bool {
       },
     },
     match(out.value, merge(own.output.value, from_lovelace(terms.bond)), ==),
-    poll.address.payment_credential == Script(proposal_policy),
+    poll.address == address.from_script(proposal_policy),
     poll.reference_script == None,
     poll_lovelace <= max_proposal_ada,
     match(
