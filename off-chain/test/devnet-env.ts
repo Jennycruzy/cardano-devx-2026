@@ -93,6 +93,14 @@ async function waitForTx(provider: YaciProvider, txHash: string, timeoutMs = 90_
   throw new Error(`tx ${txHash} not on chain within ${timeoutMs}ms`);
 }
 
+let faucetTail: Promise<unknown> = Promise.resolve();
+/** Run faucet calls one after another. */
+function faucetLine<T>(job: () => Promise<T>): Promise<T> {
+  const run = faucetTail.then(job, job);
+  faucetTail = run.catch(() => undefined);
+  return run;
+}
+
 export async function devnetEnv(): Promise<Env> {
   const provider = makeProvider();
   const t = await tip();
@@ -124,16 +132,20 @@ export async function devnetEnv(): Promise<Env> {
       await wallet.init();
       const address = await wallet.getChangeAddress();
       for (const amount of lovelace) {
-        for (let attempt = 1; ; attempt++) {
-          try {
-            // the faucet counts in ADA
-            await provider.addressTopup(address, String(amount / 1_000_000n));
-            break;
-          } catch (err) {
-            if (attempt >= 5) throw err;
-            await sleep(1500 * attempt);
+        // the faucet spends its own change, so one topup at a time, for everyone
+        await faucetLine(async () => {
+          for (let attempt = 1; ; attempt++) {
+            try {
+              // the faucet counts in ADA
+              await provider.addressTopup(address, String(amount / 1_000_000n));
+              break;
+            } catch (err) {
+              if (attempt >= 8) throw err;
+              await sleep(1500 * attempt);
+            }
           }
-        }
+          await sleep(1200);
+        });
       }
       const deadline = Date.now() + 60_000;
       while ((await provider.fetchAddressUTxOs(address)).length < lovelace.length) {
