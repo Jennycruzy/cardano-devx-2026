@@ -14,3 +14,4 @@ export * from "./deploy.js";
 export * from "./scripts.js";
 export * from "./settings.js";
 export * from "./questions.js";
+export * from "./dao.js";
