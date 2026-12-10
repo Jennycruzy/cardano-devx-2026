@@ -23,5 +23,8 @@ against: if the code and the spec disagree, one of them is wrong.
 
 - [`answer.md`](answer.md): the bonded answer protocol: questions anyone can
   answer and challenge, settled by a DAO court.
+- [`bet.md`](bet.md): a two-party wager that reads a question's final result.
+- [`authority.md`](authority.md): `read_final` for any contract, and the
+  authority credential that vouches for one result.
 - [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
   generated project. Replace it with your own protocol's spec.
