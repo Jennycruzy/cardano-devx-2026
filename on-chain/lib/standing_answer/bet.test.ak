@@ -135,9 +135,18 @@ test take_two_questions_fails() fail {
 test take_void_side_fails() fail {
   expect Offer { question_nft, maker, stake, taker_by, .. } = offer()
   let bad = Offer { question_nft, side: Void, maker, stake, taker_by }
+  let out = Matched {
+    question_nft,
+    maker_side: Void,
+    maker,
+    taker: taker(),
+    stake,
+    settle_by: settle_by(),
+  }
   let tx = Transaction {
     ..take_tx(),
     inputs: [bet_input(bad, stake), mock.plain_input(mock.ref(20))],
+    outputs: [bet_output(out, 2 * stake)],
   }
   taking(bad, tx)
 }
@@ -192,7 +201,20 @@ test take_court_longer_than_the_margin_fails() fail {
     ..question_in(mock.open_datum().state),
     terms: long,
   }
-  let tx = Transaction { ..take_tx(), reference_inputs: [question_ref(q)] }
+  expect Matched { question_nft, maker_side, maker, taker, stake, .. } = matched()
+  let out = Matched {
+    question_nft,
+    maker_side,
+    maker,
+    taker,
+    stake,
+    settle_by: mock.answer_by + mock.window + 604_800_001 + bet_rules.margin,
+  }
+  let tx = Transaction {
+    ..take_tx(),
+    reference_inputs: [question_ref(q)],
+    outputs: [bet_output(out, 2 * stake)],
+  }
   taking(offer(), tx)
 }
 
@@ -264,15 +286,34 @@ test take_maker_with_pointer_fails() fail {
     stake,
     taker_by,
   }
+  let out = Matched {
+    question_nft,
+    maker_side: side,
+    maker: pointer_address(),
+    taker: taker(),
+    stake,
+    settle_by: settle_by(),
+  }
   let tx = Transaction {
     ..take_tx(),
     inputs: [bet_input(bad, stake), mock.plain_input(mock.ref(20))],
+    outputs: [bet_output(out, 2 * stake)],
   }
   taking(bad, tx)
 }
 
 test take_taker_with_pointer_fails() fail {
-  run(offer(), Take { taker: pointer_address() }, take_tx())
+  expect Matched { question_nft, maker_side, maker, stake, .. } = matched()
+  let out = Matched {
+    question_nft,
+    maker_side,
+    maker,
+    taker: pointer_address(),
+    stake,
+    settle_by: settle_by(),
+  }
+  let tx = Transaction { ..take_tx(), outputs: [bet_output(out, 2 * stake)] }
+  run(offer(), Take { taker: pointer_address() }, tx)
 }
 
 test take_taker_not_matching_the_output_fails() fail {
