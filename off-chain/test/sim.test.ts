@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
+
+import { STORE_URL } from "./devnet-env.js";
 import { simEnv } from "./sim-env.js";
 import { bringUp } from "./protocol.js";
 
-describe("bring up on the simulated chain", () => {
-  it("deploys", async () => {
-    const env = simEnv();
-    const { deployment } = await bringUp(env);
-    console.log(env.log.map((l) => `${l.step} size=${l.size} mem=${l.mem} steps=${l.steps}`).join("\n"));
-    expect(Object.keys(deployment.ctx.refs).length).toBe(7);
-  }, 120_000);
-});
-
+// The simulated chain runs in the pass without a devnet; the devnet pass runs
+// the same scenarios on the devnet.
 import { checkCourtPayout, disputeToVerdict, expectFinal, type World } from "./scenarios.js";
 
-describe("the spike on the simulated chain", () => {
+describe.skipIf(STORE_URL !== "")("the spike on the simulated chain", () => {
   it("a wrong answer is disputed and the court sides with the disputer", async () => {
     const env = simEnv();
     const { deployment, actors } = await bringUp(env);
