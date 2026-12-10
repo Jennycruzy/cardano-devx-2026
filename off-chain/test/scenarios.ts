@@ -305,12 +305,15 @@ export async function noVerdict(w: World, how: "no votes" | "draft rejected" | "
         ),
         "close-poll",
       );
+      console.log("orphan: poll closed alone");
       expect(await findPoll(ctx, pollId)).toBeUndefined();
       // too early: the question must wait out the court's time and a grace period
       const q = await requireQuestion(ctx, id);
       if (q.datum.state.kind !== "disputed") throw new Error("not disputed");
       await failsWith("expire with the poll gone, too early", expire(ctx, actors.keeper, id));
+      console.log(`orphan: waiting until ${overdueAfter(q.datum.state.at, q.datum.terms)}, now ${await chainNow(env.fetcher)}`);
       await env.waitUntil(overdueAfter(q.datum.state.at, q.datum.terms));
+      console.log("orphan: overdue reached");
     }
   } else {
     // nobody accepts the draft: once it has run out, anyone can reject it
