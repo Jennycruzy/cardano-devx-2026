@@ -1,18 +1,19 @@
 //// Fixtures for tests: a question, its terms, and transactions around it.
 
 use aiken/interval
-use cardano/address.{Address}
+use cardano/address.{Address, VerificationKey}
 use cardano/assets.{add, from_asset, from_lovelace}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Spend, Transaction,
   placeholder,
 }
+use contracts_library/dao/locks.{Lock}
 use contracts_library/dao/types as dao
 use contracts_library/dao/utils.{token_name_from_ref}
 use contracts_library/settings/types as settings_types
 use standing_answer/types.{
-  Action, AnswerDatum, AnswerSettings, Answered, Court, Disputed, Expire,
-  Expired, Final, FinaliseByCourt, No, Open, Question, State, Terms,
+  Action, AnswerDatum, AnswerSettings, Answered, Court, Dispute, Disputed,
+  Expire, Expired, Final, FinaliseByCourt, No, Open, Question, State, Terms,
   Unchallenged, Verdict, Void, Yes,
 }
 
@@ -291,8 +292,15 @@ pub fn settings_input_with(terms: Terms) -> Input {
 
 // ------------------------------------------------------------------- court
 
-pub const proposal_id =
-  #"1111111111111111111111111111111111111111111111111111111111111111"
+/// Where the stake position that creates the poll sits; the poll's token name
+/// is derived from it.
+pub fn stake_ref() -> OutputReference {
+  ref(5)
+}
+
+pub fn proposal_id() -> ByteArray {
+  token_name_from_ref(stake_ref())
+}
 
 pub const draft_length = 2_000_000
 
@@ -355,7 +363,7 @@ pub fn draft_datum() -> dao.ProposalDatum {
 pub fn proposal_output(datum: dao.ProposalDatum) -> Output {
   Output {
     address: proposal_address(),
-    value: from_lovelace(2_000_000) |> add(proposal_policy, proposal_id, 1),
+    value: from_lovelace(2_000_000) |> add(proposal_policy, proposal_id(), 1),
     datum: InlineDatum(datum),
     reference_script: None,
   }
@@ -369,26 +377,106 @@ pub fn disputed_datum() -> AnswerDatum {
       disputer: other_person(),
       at: answered_at(),
       evidence_url: "https://example.org/evidence/1",
-      proposal_id,
+      proposal_id: proposal_id(),
     },
   )
 }
 
-/// A valid transaction challenging the answer: one more bond, and a freshly
-/// minted poll next to the question.
+pub const stake_hash =
+  #"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+
+pub const vote_hash =
+  #"7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b"
+
+pub const gov_policy =
+  #"22222222222222222222222222222222222222222222222222222222"
+
+pub const gov_name = "tCOURT"
+
+pub const stake_owner =
+  #"03030303030303030303030303030303030303030303030303030303"
+
+/// The court's settings as the proposal and stake scripts read them.
+pub fn dao_settings() -> dao.DaoSettings {
+  let d = draft_datum()
+  dao.DaoSettings {
+    thresholds: d.thresholds,
+    timings: d.timing_config,
+    stake_validator: stake_hash,
+    proposal_validator: proposal_policy,
+    vote_validator: vote_hash,
+  }
+}
+
+pub fn stake_datum(locks: List<Lock>) -> dao.StakePositionDatum {
+  dao.StakePositionDatum {
+    owner: VerificationKey(stake_owner),
+    delegatee: None,
+    locks,
+  }
+}
+
+pub fn stake_output(locks: List<Lock>) -> Output {
+  Output {
+    address: address.from_script(stake_hash),
+    value: from_lovelace(2_000_000)
+      |> add(stake_hash, "S", 1)
+      |> add(gov_policy, gov_name, 100),
+    datum: InlineDatum(stake_datum(locks)),
+    reference_script: None,
+  }
+}
+
+/// The moment the dispute lands: the poll starts at the upper bound of the
+/// validity range, as the court's proposal script demands.
+pub fn dispute_upper() -> Int {
+  answered_at() + 10_000
+}
+
+/// A valid transaction challenging the answer: one more bond, a freshly
+/// minted poll next to the question, and the disputer's stake position that
+/// creates the poll and is locked to it.
 pub fn dispute_tx() -> Transaction {
+  dispute_tx_at(dispute_upper())
+}
+
+/// The same challenge, landing at `upper` (the end of its validity range).
+pub fn dispute_tx_at(upper: Int) -> Transaction {
   let at = answered_at()
   Transaction {
-    ..spending(
-      answered_datum(at),
-      reward + record_ada + bond,
-      at + 1000,
-      at + window - 1,
-    ),
-    mint: from_asset(proposal_policy, proposal_id, 1),
+    ..spending(answered_datum(at), reward + record_ada + bond, at + 1000, upper),
+    inputs: [
+      question_input(
+        question_ref(),
+        answered_datum(at),
+        reward + record_ada + bond,
+      ),
+      Input { output_reference: stake_ref(), output: stake_output([]) },
+    ],
+    mint: from_asset(proposal_policy, proposal_id(), 1),
+    extra_signatories: [stake_owner],
+    redeemers: [
+      Pair(Spend(question_ref()), action_data(Dispute)),
+      Pair(
+        Spend(stake_ref()),
+        {
+          let r: Data = dao.CreateProposal
+          r
+        },
+      ),
+    ],
     outputs: [
       question_output(disputed_datum(), reward + record_ada + 2 * bond),
-      proposal_output(draft_datum()),
+      proposal_output(dao.ProposalDatum { ..draft_datum(), start_time: upper }),
+      stake_output(
+        [
+          Lock {
+            proposal_id: proposal_id(),
+            unlock_time: upper + draft_length,
+            stake: 100,
+          },
+        ],
+      ),
     ],
   }
 }
@@ -425,8 +513,21 @@ pub fn tally_datum() -> dao.ProposalDatum {
   proposal_datum(dao.Tally { votes: [200, 0, 0] })
 }
 
+/// A poll whose voting is over and that `verdict` won.
+pub fn tally_for(verdict: Verdict) -> dao.ProposalDatum {
+  proposal_datum(
+    dao.Tally {
+      votes: when verdict is {
+        Yes -> [200, 0, 0]
+        No -> [0, 200, 0]
+        Void -> [0, 0, 200]
+      },
+    },
+  )
+}
+
 pub fn tally_poll() -> Input {
-  poll_at(proposal_address(), proposal_id, tally_datum())
+  poll_at(proposal_address(), proposal_id(), tally_datum())
 }
 
 /// The question's court settles: the poll input is spent with `closing`, its
@@ -454,7 +555,7 @@ pub fn court_tx(
       ),
       poll,
     ],
-    mint: from_asset(proposal_policy, proposal_id, -1),
+    mint: from_asset(proposal_policy, proposal_id(), -1),
     redeemers: [
       Pair(Spend(proposal_ref()), as_data(closing)),
       Pair(Spend(question_ref()), action_data(action)),
@@ -504,7 +605,7 @@ pub fn court_tx_for(verdict: Verdict) -> Transaction {
     ..court_tx(
       dao.EndProposal { winner: Some(effect_of(verdict)) },
       FinaliseByCourt,
-      tally_poll(),
+      poll_at(proposal_address(), proposal_id(), tally_for(verdict)),
       court_outputs(verdict, winner),
     ),
     withdrawals: [Pair(address.Script(effect_of(verdict)), 0)],
@@ -524,12 +625,18 @@ pub fn expire_outputs() -> List<Output> {
   ]
 }
 
-/// A valid expiry: the poll ended with no winner.
+/// A poll whose voting is over and that nobody won: no votes at all.
+pub fn no_winner_datum() -> dao.ProposalDatum {
+  proposal_datum(dao.Tally { votes: [0, 0, 0] })
+}
+
+/// A valid expiry: the poll ended with no winner, as the court's proposal
+/// script accepts it.
 pub fn expire_tx() -> Transaction {
   court_tx(
     dao.EndProposal { winner: None },
     Expire,
-    tally_poll(),
+    poll_at(proposal_address(), proposal_id(), no_winner_datum()),
     expire_outputs(),
   )
 }

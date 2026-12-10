@@ -37,8 +37,8 @@ test a_rejected_draft_closes_without_the_question() {
   let draft = draft_datum()
   let tx = Transaction {
     ..placeholder,
-    inputs: [poll_at(proposal_address(), proposal_id, draft)],
-    mint: from_asset(proposal_policy, proposal_id, -1),
+    inputs: [poll_at(proposal_address(), proposal_id(), draft)],
+    mint: from_asset(proposal_policy, proposal_id(), -1),
     validity_range: interval.after(draft.start_time + draft_length),
     redeemers: [Pair(Spend(proposal_ref()), as_data(dao.RejectDraft))],
   }
@@ -53,8 +53,8 @@ fn ended_without_winner(votes: List<Int>) -> Bool {
   let tally_end = d.start_time + draft_length + voting_length + tally_length
   let tx = Transaction {
     ..placeholder,
-    inputs: [poll_at(proposal_address(), proposal_id, d)],
-    mint: from_asset(proposal_policy, proposal_id, -1),
+    inputs: [poll_at(proposal_address(), proposal_id(), d)],
+    mint: from_asset(proposal_policy, proposal_id(), -1),
     validity_range: interval.after(tally_end),
     redeemers: [
       Pair(Spend(proposal_ref()), as_data(dao.EndProposal { winner: None })),

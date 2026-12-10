@@ -22,8 +22,8 @@ fn do_dispute(tx: Transaction) -> Bool {
 /// The dispute transaction with the poll output replaced.
 fn with_poll(poll: Output) -> Transaction {
   let tx = dispute_tx()
-  expect [cont, _] = tx.outputs
-  Transaction { ..tx, outputs: [cont, poll] }
+  expect [cont, _, stake] = tx.outputs
+  Transaction { ..tx, outputs: [cont, poll, stake] }
 }
 
 fn with_poll_datum(datum: dao.ProposalDatum) -> Transaction {
@@ -32,8 +32,8 @@ fn with_poll_datum(datum: dao.ProposalDatum) -> Transaction {
 
 fn with_continuation(datum: AnswerDatum, lovelace: Int) -> Transaction {
   let tx = dispute_tx()
-  expect [_, poll] = tx.outputs
-  Transaction { ..tx, outputs: [question_output(datum, lovelace), poll] }
+  expect [_, poll, stake] = tx.outputs
+  Transaction { ..tx, outputs: [question_output(datum, lovelace), poll, stake] }
 }
 
 fn state_of(
@@ -82,8 +82,8 @@ test dispute_one_millisecond_before_the_window_ends_works() {
 
 test dispute_found_by_token_not_by_position() {
   let tx = dispute_tx()
-  expect [cont, poll] = tx.outputs
-  do_dispute(Transaction { ..tx, outputs: [poll, cont] })
+  expect [cont, poll, stake] = tx.outputs
+  do_dispute(Transaction { ..tx, outputs: [stake, poll, cont] })
 }
 
 // ------------------------------------------------------------------ timing
@@ -145,7 +145,7 @@ test dispute_changing_the_answer_fails() fail {
         other_person(),
         answered_at(),
         "https://example.org/evidence/1",
-        proposal_id,
+        proposal_id(),
       ),
       full(),
     ),
@@ -161,7 +161,7 @@ test dispute_changing_the_answerer_fails() fail {
         other_person(),
         answered_at(),
         "https://example.org/evidence/1",
-        proposal_id,
+        proposal_id(),
       ),
       full(),
     ),
@@ -177,7 +177,7 @@ test dispute_changing_the_answer_time_fails() fail {
         other_person(),
         answered_at() + 1,
         "https://example.org/evidence/1",
-        proposal_id,
+        proposal_id(),
       ),
       full(),
     ),
@@ -193,7 +193,7 @@ test dispute_changing_the_evidence_fails() fail {
         other_person(),
         answered_at(),
         "other",
-        proposal_id,
+        proposal_id(),
       ),
       full(),
     ),
@@ -229,7 +229,7 @@ test dispute_by_an_unpayable_address_fails() fail {
         nobody,
         answered_at(),
         "https://example.org/evidence/1",
-        proposal_id,
+        proposal_id(),
       ),
       full(),
     ),
@@ -257,7 +257,7 @@ test dispute_by_a_pointer_address_fails() fail {
         pointed,
         answered_at(),
         "https://example.org/evidence/1",
-        proposal_id,
+        proposal_id(),
       ),
       full(),
     ),
@@ -276,13 +276,14 @@ test dispute_with_too_big_a_bond_fails() fail {
 
 test dispute_with_a_dust_token_fails() fail {
   let tx = dispute_tx()
-  expect [cont, poll] = tx.outputs
+  expect [cont, poll, stake] = tx.outputs
   do_dispute(
     Transaction {
       ..tx,
       outputs: [
         Output { ..cont, value: cont.value |> add(#"dd", "dust", 1) },
         poll,
+        stake,
       ],
     },
   )
@@ -290,11 +291,11 @@ test dispute_with_a_dust_token_fails() fail {
 
 test dispute_moving_the_question_fails() fail {
   let tx = dispute_tx()
-  expect [cont, poll] = tx.outputs
+  expect [cont, poll, stake] = tx.outputs
   do_dispute(
     Transaction {
       ..tx,
-      outputs: [Output { ..cont, address: other_person() }, poll],
+      outputs: [Output { ..cont, address: other_person() }, poll, stake],
     },
   )
 }
@@ -310,7 +311,7 @@ test dispute_minting_two_polls_fails() fail {
     Transaction {
       ..dispute_tx(),
       mint: assets.merge(
-        from_asset(proposal_policy, proposal_id, 1),
+        from_asset(proposal_policy, proposal_id(), 1),
         from_asset(proposal_policy, "second", 1),
       ),
     },
@@ -321,21 +322,21 @@ test dispute_minting_two_of_one_poll_fails() fail {
   do_dispute(
     Transaction {
       ..dispute_tx(),
-      mint: from_asset(proposal_policy, proposal_id, 2),
+      mint: from_asset(proposal_policy, proposal_id(), 2),
     },
   )
 }
 
 test dispute_with_a_poll_minted_under_another_policy_fails() fail {
   do_dispute(
-    Transaction { ..dispute_tx(), mint: from_asset(policy, proposal_id, 1) },
+    Transaction { ..dispute_tx(), mint: from_asset(policy, proposal_id(), 1) },
   )
 }
 
 test dispute_without_a_poll_output_fails() fail {
   let tx = dispute_tx()
-  expect [cont, _] = tx.outputs
-  do_dispute(Transaction { ..tx, outputs: [cont] })
+  expect [cont, _, stake] = tx.outputs
+  do_dispute(Transaction { ..tx, outputs: [cont, stake] })
 }
 
 test dispute_with_the_poll_at_another_address_fails() fail {
@@ -381,7 +382,7 @@ test dispute_with_much_lovelace_in_the_poll_fails() fail {
       Output {
         ..proposal_output(draft_datum()),
         value: from_lovelace(rules.max_proposal_ada + 1)
-          |> add(proposal_policy, proposal_id, 1),
+          |> add(proposal_policy, proposal_id(), 1),
       },
     ),
   )
@@ -393,7 +394,7 @@ test dispute_with_the_most_lovelace_allowed_in_the_poll_works() {
       Output {
         ..proposal_output(draft_datum()),
         value: from_lovelace(rules.max_proposal_ada)
-          |> add(proposal_policy, proposal_id, 1),
+          |> add(proposal_policy, proposal_id(), 1),
       },
     ),
   )

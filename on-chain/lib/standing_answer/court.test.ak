@@ -112,7 +112,7 @@ test finalise_with_the_poll_behind_another_script_fails() fail {
           disputed_datum(),
           reward + record_ada + 2 * bond,
         ),
-        poll_at(mock.imposter_address(), proposal_id, tally_datum()),
+        poll_at(mock.imposter_address(), proposal_id(), tally_datum()),
       ],
     },
   )
@@ -451,7 +451,7 @@ test expire_with_the_poll_behind_another_script_fails() fail {
           disputed_datum(),
           reward + record_ada + 2 * bond,
         ),
-        poll_at(mock.imposter_address(), proposal_id, tally_datum()),
+        poll_at(mock.imposter_address(), proposal_id(), tally_datum()),
       ],
     },
   )

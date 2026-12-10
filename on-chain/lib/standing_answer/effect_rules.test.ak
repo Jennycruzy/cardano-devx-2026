@@ -215,7 +215,7 @@ test effect_with_the_poll_behind_another_script_fails() fail {
       ..tx,
       inputs: [
         question(disputed_datum()),
-        poll_at(mock.imposter_address(), proposal_id, tally_datum()),
+        poll_at(mock.imposter_address(), proposal_id(), tally_datum()),
       ],
     },
   )
