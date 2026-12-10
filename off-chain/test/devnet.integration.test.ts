@@ -5,6 +5,8 @@ import type { Env } from "./env.js";
 import { bringUp, type Protocol } from "./protocol.js";
 import {
   attacks,
+  authorityVouches,
+  betSettles,
   cancelled,
   courtSettingsAreFixed,
   disputeToVerdict,
@@ -71,6 +73,18 @@ describe.skipIf(!live)("standing answer on a Yaci devnet", () => {
   });
   it.concurrent("fields at their size limits still fit in a transaction", async () => {
     await disputeToVerdict(await world(), "no", "max");
+  });
+  it.concurrent("a bet on an unchallenged answer is paid to the winner", async () => {
+    await betSettles(await world(), "unchallenged");
+  });
+  it.concurrent("a bet on a court verdict is paid to the winner", async () => {
+    await betSettles(await world(), "court no");
+  });
+  it.concurrent("a bet on a void question is refunded in full", async () => {
+    await betSettles(await world(), "court void");
+  });
+  it.concurrent("the authority credential passes only for the settled result", async () => {
+    await authorityVouches(await world());
   });
   it.concurrent("a question keeps its terms when Settings change or close", async () => {
     const own = await bringUp(env);

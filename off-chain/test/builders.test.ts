@@ -1,6 +1,17 @@
+import { output } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { chainNow, slotStart } from "../src/context.js";
+import {
+  betToData,
+  cancelBet,
+  findBets,
+  offer,
+  settle,
+  take,
+  timeoutBet,
+} from "../src/bet.js";
+
+import { build, chainNow, slotStart } from "../src/context.js";
 import { dispute, expire } from "../src/court.js";
 import { acceptDraft, tally } from "../src/dao.js";
 import {
@@ -9,11 +20,14 @@ import {
   cancelAsk,
   finaliseUnchallenged,
   payerAddress,
+  requireQuestion,
 } from "../src/questions.js";
 import { STORE_URL } from "./devnet-env.js";
 import { bringUp, type Protocol, ANSWER_WINDOW } from "./protocol.js";
 import {
   answerAs,
+  marketOf,
+  paidTo,
   askNow,
   courtSettingsAreFixed,
   courtUntilTallied,
@@ -138,5 +152,108 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
 
   it("the_court_settings_can_not_be_changed", async () => {
     await courtSettingsAreFixed(await world());
+  });
+
+  // ---- bets
+
+  const stake = 2_400_000n;
+
+  async function offered(w: World, id: string, takerBy?: number) {
+    const ctx = ctxOf(w);
+    const market = marketOf(w);
+    const tx = await offer(ctx, market, w.actors.requester, {
+      questionId: id,
+      side: "yes",
+      stake,
+      takerBy: takerBy ?? (await chainNow(env.fetcher)) + 3_600_000,
+    });
+    await env.send(tx, "bet-offer");
+    const bet = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === tx.txHash)!;
+    return { ctx, market, bet };
+  }
+
+  it("a_bet_over_the_cap_is_refused_by_the_builder_and_by_the_script", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const ctx = ctxOf(w);
+    const market = marketOf(w);
+    const takerBy = (await chainNow(env.fetcher)) + 3_600_000;
+    await failsWith(
+      "offer over the cap",
+      offer(ctx, market, w.actors.requester, { questionId: id, side: "yes", stake: 2_600_000n, takerBy }),
+    );
+    // an offer made without the builder runs no script, but it can not be taken
+    const q = await requireQuestion(ctx, id);
+    const over = {
+      kind: "offer" as const,
+      questionId: id,
+      side: "yes" as const,
+      maker: await payerAddress(ctx, w.actors.requester),
+      stake: 2_600_000n,
+      takerBy,
+    };
+    const tx = await build(
+      ctx,
+      [output({ address: market.address, value: { lovelace: over.stake }, datum: { type: "inline", data: betToData(over) } })],
+      w.actors.requester,
+    );
+    await env.send(tx, "bet-offer-over-cap");
+    const bet = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === tx.txHash)!;
+    await failsWith("take over the cap", take(ctx, market, w.actors.keeper, bet));
+    // ... and its maker can still take it back
+    await env.send(await cancelBet(ctx, market, w.actors.requester, bet), "bet-cancel");
+    void q;
+  });
+
+  it("a_bet_on_a_settled_question_can_not_be_taken", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id);
+    const at = await answerAs(w, id, "yes");
+    env.sim.advanceTo(at + ANSWER_WINDOW);
+    await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");
+    await failsWith("take after the record", take(ctx, market, w.actors.keeper, bet));
+  });
+
+  it("a_bet_is_not_settled_before_the_question", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id);
+    const { built } = await take(ctx, market, w.actors.keeper, bet);
+    await env.send(built, "bet-take");
+    const matched = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === built.txHash)!;
+    await failsWith("settle an open question", settle(ctx, market, w.actors.keeper, matched));
+  });
+
+  it("a_matched_bet_is_refunded_once_the_question_never_settled", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id);
+    const { built, matched } = await take(ctx, market, w.actors.keeper, bet);
+    await env.send(built, "bet-take");
+    const live = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === built.txHash)!;
+    // too early
+    await failsWith("timeout before settle_by", env.send(await timeoutBet(ctx, market, w.actors.answerer, live)));
+    env.sim.advanceTo(matched.settleBy);
+    const refund = await timeoutBet(ctx, market, w.actors.answerer, live);
+    await env.send(refund, "bet-timeout");
+    expect(paidTo(refund, matched.maker)).toBe(stake);
+    expect(paidTo(refund, matched.taker)).toBe(stake);
+  });
+
+  it("a_bet_whose_question_has_a_record_is_not_refunded", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id);
+    const { built, matched } = await take(ctx, market, w.actors.keeper, bet);
+    await env.send(built, "bet-take");
+    const live = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === built.txHash)!;
+    const at = await answerAs(w, id, "no");
+    env.sim.advanceTo(at + ANSWER_WINDOW);
+    await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");
+    env.sim.advanceTo(matched.settleBy);
+    await failsWith("timeout with a record", timeoutBet(ctx, market, w.actors.answerer, live));
+    // the bet is paid from the record instead
+    await env.send((await settle(ctx, market, w.actors.keeper, live)).built, "bet-settle");
   });
 });

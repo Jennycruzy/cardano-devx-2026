@@ -23,6 +23,20 @@ import {
   tally,
   vote,
 } from "../src/dao.js";
+import {
+  authorityScripts,
+  betDues,
+  betMarket,
+  type BetMarket,
+  type BetUtxo,
+  cancelBet,
+  findBets,
+  offer,
+  registerAuthority,
+  settle,
+  take,
+  vouch,
+} from "../src/bet.js";
 import { actionToData, datumToData, type State, type Verdict } from "../src/data.js";
 import {
   answer,
@@ -591,4 +605,129 @@ export async function courtSettingsAreFixed(w: World) {
       w.actors.keeper,
     ),
   );
+}
+
+// ---------------------------------------------------------------- the bets
+
+/** The bet script of a world: the answer script's, with the protocol's fee address. */
+export const marketOf = (w: World): BetMarket =>
+  betMarket(ctxOf(w), { feeBps: 200, feeAddress: w.protocol.feeAddress });
+
+/** A stake that is within the cap (half the bond) and above the minimum. */
+const STAKE = 2_400_000n;
+
+async function betCreatedBy(w: World, market: BetMarket, txHash: string): Promise<BetUtxo> {
+  const found = (await findBets(ctxOf(w), market)).find((b) => b.utxo.input.txHash === txHash);
+  if (found === undefined) throw new Error("the bet is not on chain");
+  return found;
+}
+
+/**
+ * The requester offers a bet on `id` taking `side`; the keeper takes it. An
+ * offer made on the side is cancelled by its maker. Returns the matched bet.
+ */
+async function matchedBet(w: World, id: string, side: "yes" | "no"): Promise<BetUtxo> {
+  const ctx = ctxOf(w);
+  const market = marketOf(w);
+  const { actors, env } = w;
+  const takerBy = (await chainNow(env.fetcher)) + 3_600_000;
+
+  // an offer the maker changes their mind about
+  const spare = await offer(ctx, market, actors.requester, { questionId: id, side, stake: STAKE, takerBy });
+  await env.send(spare, "bet-offer-spare");
+  const cancel = await cancelBet(ctx, market, actors.requester, await betCreatedBy(w, market, spare.txHash));
+  await env.send(cancel, "bet-cancel");
+  expect((await findBets(ctx, market)).some((b) => b.utxo.input.txHash === spare.txHash)).toBe(false);
+  expect(paidTo(cancel, await payerAddress(ctx, actors.requester))).toBeGreaterThanOrEqual(STAKE);
+
+  const offered = await offer(ctx, market, actors.requester, { questionId: id, side, stake: STAKE, takerBy });
+  await env.send(offered, "bet-offer");
+  const { built, matched } = await take(ctx, market, actors.keeper, await betCreatedBy(w, market, offered.txHash));
+  await env.send(built, "bet-take");
+  const bet = await betCreatedBy(w, market, built.txHash);
+  expect(bet.datum).toEqual(matched);
+  expect(BigInt(bet.utxo.output.amount[0]!.quantity)).toBe(2n * STAKE);
+  return bet;
+}
+
+/** Settle the bet and check where its money went. */
+async function settleAndCheck(w: World, bet: BetUtxo, verdict: Verdict) {
+  const ctx = ctxOf(w);
+  const market = marketOf(w);
+  if (bet.datum.kind !== "matched") throw new Error("not matched");
+  const { built, verdict: seen } = await settle(ctx, market, w.actors.answerer, bet);
+  expect(seen).toBe(verdict);
+  await w.env.send(built, "bet-settle");
+  for (const due of betDues(bet.datum, verdict, market)) {
+    expect(paidTo(built, due.address)).toBeGreaterThanOrEqual(due.lovelace);
+  }
+  expect((await findBets(ctx, market)).some((b) => b.utxo.input.txHash === bet.utxo.input.txHash && b.utxo.input.outputIndex === bet.utxo.input.outputIndex)).toBe(false);
+  return built;
+}
+
+/**
+ * E5: a bet is offered and taken while the question is open, then paid from
+ * the question's settled record. The record is `how`: an unchallenged answer,
+ * or a court's verdict (a side wins, or void refunds both).
+ */
+export async function betSettles(w: World, how: "unchallenged" | "court no" | "court void") {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const maker = await payerAddress(ctx, actors.requester);
+  const taker = await payerAddress(ctx, actors.keeper);
+
+  if (how === "unchallenged") {
+    const id = await askNow(w);
+    const bet = await matchedBet(w, id, "yes");
+    const at = await answerAs(w, id, "yes");
+    await env.waitUntil(at + ANSWER_WINDOW);
+    await env.send(await finaliseUnchallenged(ctx, actors.keeper, id), "finalise-unchallenged");
+    const built = await settleAndCheck(w, bet, "yes");
+    expect(paidTo(built, maker)).toBe(2n * STAKE);
+    return;
+  }
+
+  const chosen = how === "court no" ? "no" : "void";
+  const { id, tallyEnd } = await courtUntilTallied(w, chosen);
+  // the question is disputed, not settled: still open to a bet. The maker backs yes.
+  const bet = await matchedBet(w, id, "yes");
+  await env.waitUntil(tallyEnd);
+  const { built: finaliseTx } = await finaliseByCourt(ctx, actors.keeper, id);
+  await env.send(finaliseTx, "finalise-by-court");
+  const built = await settleAndCheck(w, bet, chosen);
+  if (chosen === "no") {
+    expect(paidTo(built, taker)).toBe(2n * STAKE);
+    expect(paidTo(built, maker)).toBeLessThan(STAKE);
+  } else {
+    // void: each side gets its own stake back in full, and no fee
+    expect(paidTo(built, maker)).toBe(STAKE);
+    expect(paidTo(built, taker)).toBe(STAKE);
+    expect(paidTo(built, w.protocol.feeAddress)).toBe(0n);
+  }
+}
+
+/**
+ * E6: the authority credential of a result passes only in a transaction that
+ * references the question settled with that very result.
+ */
+export async function authorityVouches(w: World) {
+  const ctx = ctxOf(w);
+  const { actors, env } = w;
+  const id = await askNow(w);
+  await env.send(await registerAuthority(ctx, actors.keeper, id), "register-authority");
+  expect(Object.keys(authorityScripts(ctx, id))).toHaveLength(3);
+
+  // nothing is settled yet: no result is vouched for
+  const at = await answerAs(w, id, "yes");
+  for (const v of ["yes", "no", "void"] as const) {
+    await failsWith(`vouch ${v} before the record`, vouch(ctx, actors.keeper, id, v));
+  }
+
+  await env.waitUntil(at + ANSWER_WINDOW);
+  await env.send(await finaliseUnchallenged(ctx, actors.keeper, id), "finalise-unchallenged");
+
+  // only the credential of the settled result passes
+  await env.send(await vouch(ctx, actors.keeper, id, "yes"), "vouch-yes");
+  await failsWith("vouch no after yes", vouch(ctx, actors.keeper, id, "no"));
+  await failsWith("vouch void after yes", vouch(ctx, actors.keeper, id, "void"));
 }
