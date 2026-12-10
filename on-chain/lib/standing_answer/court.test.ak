@@ -1,7 +1,6 @@
 //// Settling a disputed question: by the court's verdict, or by expiry when
 //// the court reaches no verdict.
 
-use cardano/address
 use cardano/assets.{add, from_asset}
 use cardano/transaction.{Output, Transaction}
 use contracts_library/dao/types as dao
@@ -113,7 +112,7 @@ test finalise_with_the_poll_behind_another_script_fails() fail {
           disputed_datum(),
           reward + record_ada + 2 * bond,
         ),
-        poll_at(address.from_script(mock.policy), proposal_id, tally_datum()),
+        poll_at(mock.imposter_address(), proposal_id, tally_datum()),
       ],
     },
   )
@@ -452,7 +451,7 @@ test expire_with_the_poll_behind_another_script_fails() fail {
           disputed_datum(),
           reward + record_ada + 2 * bond,
         ),
-        poll_at(address.from_script(mock.policy), proposal_id, tally_datum()),
+        poll_at(mock.imposter_address(), proposal_id, tally_datum()),
       ],
     },
   )

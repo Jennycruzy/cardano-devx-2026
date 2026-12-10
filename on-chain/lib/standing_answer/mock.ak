@@ -304,6 +304,13 @@ pub fn proposal_address() -> Address {
   address.from_script(proposal_policy)
 }
 
+/// An address of some other script, never the court's.
+pub fn imposter_address() -> Address {
+  address.from_script(
+    #"abababababababababababababababababababababababababababab",
+  )
+}
+
 pub fn proposal_ref() -> OutputReference {
   ref(3)
 }

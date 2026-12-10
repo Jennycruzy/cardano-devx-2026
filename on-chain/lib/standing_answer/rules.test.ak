@@ -457,6 +457,7 @@ test answer_after_deadline_fails() fail {
     Transaction {
       ..tx,
       validity_range: interval.between(event_time + 1000, answer_by + 1),
+      outputs: [only_output(tx) |> with_datum(answered_datum(answer_by + 1))],
     },
   )
 }
@@ -1235,7 +1236,7 @@ test answer_found_by_token_not_by_position() {
 
 test fee_just_below_the_minimum_fails() fail {
   // 1.1 ADA fee is below the smallest tagged output.
-  let t = Terms { ..terms(), fee_bps: 11 }
+  let t = Terms { ..terms(), fee_bps: 110 }
   let q = Question { ..question(), reward: 100_000_000 }
   let d = AnswerDatum { question: q, terms: t, state: types.Open }
   ask(

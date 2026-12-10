@@ -187,7 +187,11 @@ test max_court_above_two_to_the_48_fails() fail {
 }
 
 test negative_fee_fails() fail {
-  with_terms(Terms { ..terms(), fee_bps: -1 })
+  // A zero reward keeps the fee at zero, so only the range check can stop it.
+  ask_with(
+    Question { ..question(), reward: 0 },
+    Terms { ..terms(), fee_bps: -1 },
+  )
 }
 
 test fee_above_a_hundred_percent_fails() fail {

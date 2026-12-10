@@ -1,7 +1,6 @@
 //// The effect scripts: each approves only the settlement of one disputed
 //// question, by the poll that just ended in its favour.
 
-use cardano/address
 use cardano/assets.{from_asset, from_lovelace}
 use cardano/transaction.{Output, Spend, Transaction}
 use contracts_library/dao/types as dao
@@ -44,8 +43,22 @@ test each_effect_settles_its_own_verdict() {
 }
 
 test losing_effect_does_not_run() fail {
-  // The poll was won by the Yes effect; the No effect must refuse.
-  settles(proposal_policy, policy, No, effect_of(No), court_tx_for(Yes))
+  // The poll was won by the Yes effect, yet the question is recorded with the
+  // No verdict, so only the winner check can stop the No effect.
+  let tx = court_tx_for(No)
+  run(
+    No,
+    Transaction {
+      ..tx,
+      redeemers: [
+        Pair(
+          Spend(mock.proposal_ref()),
+          as_data(dao.EndProposal { winner: Some(effect_of(Yes)) }),
+        ),
+        Pair(Spend(question_ref()), action_data(FinaliseByCourt)),
+      ],
+    },
+  )
 }
 
 test effect_of_the_wrong_outcome_fails() fail {
@@ -202,7 +215,7 @@ test effect_with_the_poll_behind_another_script_fails() fail {
       ..tx,
       inputs: [
         question(disputed_datum()),
-        poll_at(address.from_script(policy), proposal_id, tally_datum()),
+        poll_at(mock.imposter_address(), proposal_id, tally_datum()),
       ],
     },
   )
