@@ -533,3 +533,23 @@ pub fn expire_tx() -> Transaction {
     expire_outputs(),
   )
 }
+
+/// The earliest time a question whose poll is gone can expire: the answer
+/// window, the court's time, and the same again to settle a winning poll.
+pub fn orphan_ready() -> Int {
+  answered_at() + terms().answer_window + 2 * terms().max_court
+}
+
+/// A question that has no poll in sight, expired from `lower` on.
+pub fn orphan_tx(lower: Int) -> Transaction {
+  Transaction {
+    ..spending(
+      disputed_datum(),
+      reward + record_ada + 2 * bond,
+      lower,
+      lower + 600_000,
+    ),
+    redeemers: [Pair(Spend(question_ref()), action_data(Expire))],
+    outputs: expire_outputs(),
+  }
+}

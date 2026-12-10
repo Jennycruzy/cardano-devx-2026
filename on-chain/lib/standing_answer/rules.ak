@@ -500,23 +500,44 @@ fn finalise_by_court(
   }
 }
 
-/// Settle a question whose court reached no verdict. The poll must be closed
-/// without a winner in this transaction (rejected draft, or ended with no
-/// winner). Both bonds go to the sink, the reward goes back to the requester,
+/// Settle a question whose court reached no verdict. Either the poll is
+/// closed without a winner in this transaction (rejected draft, or ended with
+/// no winner), or the poll is gone and the court's time plus a grace period
+/// has passed. A failed poll can be closed on its own, without the question,
+/// so the second way keeps the question from being stuck forever. The grace
+/// period (one more `max_court`) is the time to settle a poll that has a
+/// winner. Both bonds go to the sink, the reward goes back to the requester,
 /// and the question is recorded as void.
 fn expire(own: Own, tx: Transaction, proposal_policy: PolicyId) -> Bool {
-  expect Disputed { evidence_url, proposal_id, .. } = own.datum.state
+  expect Disputed { at, evidence_url, proposal_id, .. } = own.datum.state
   let AnswerDatum { question: q, terms, .. } = own.datum
-  let (_, closing) = poll_input(tx, proposal_policy, proposal_id)
-  let failed = when closing is {
-    dao.RejectDraft -> True
-    dao.EndProposal { winner: None } -> True
-    _ -> False
+  let poll_present = list.any(
+    tx.inputs,
+    fn(i) {
+      i.output.address.payment_credential == Script(proposal_policy) && quantity_of(
+        i.output.value,
+        proposal_policy,
+        proposal_id,
+      ) == 1
+    },
+  )
+  let proven = if poll_present {
+    let (_, closing) = poll_input(tx, proposal_policy, proposal_id)
+    let failed = when closing is {
+      dao.RejectDraft -> True
+      dao.EndProposal { winner: None } -> True
+      _ -> False
+    }
+    failed && quantity_of(tx.mint, proposal_policy, proposal_id) == -1
+  } else {
+    when tx.validity_range.lower_bound.bound_type is {
+      Finite(lower) -> lower >= at + terms.answer_window + 2 * terms.max_court
+      _ -> False
+    }
   }
   let (out, next) = continuation(own, tx)
   and {
-    failed,
-    quantity_of(tx.mint, proposal_policy, proposal_id) == -1,
+    proven,
     next == AnswerDatum {
       ..own.datum,
       state: Final { answer: Void, evidence_url, how: Expired },
