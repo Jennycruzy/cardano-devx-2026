@@ -56,34 +56,50 @@ export type Position = { utxo: UTxO; datum: StakePositionDatum; stake: bigint };
 export type Poll = { utxo: UTxO; datum: ProposalDatum; id: string };
 export type VoteUtxo = { utxo: UTxO; datum: VoteDatum };
 
-/** The stake positions owned by the key `keyHash`. */
+/** Whether the output holds a token of the policy. A datum at a script address proves nothing by itself: anyone can send one there. */
+const holdsPolicy = (utxo: UTxO, policy: string) => utxo.output.amount.some((a) => a.unit.startsWith(policy));
+
+/** The decoded datum, or undefined for an output that is not one of ours. */
+function tryDecode<T>(utxo: UTxO, decode: (cbor: string) => T): T | undefined {
+  if (utxo.output.plutusData === undefined) return undefined;
+  try {
+    return decode(utxo.output.plutusData);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The stake positions owned by the key `keyHash`. Outputs without the stake NFT, or with an unreadable datum, are skipped. */
 export async function findPositions(ctx: ProtocolContext, keyHash: string): Promise<Position[]> {
   const utxos = await ctx.fetcher.fetchAddressUTxOs(stakeAddress(ctx));
   return utxos.flatMap((utxo) => {
-    if (utxo.output.plutusData === undefined) return [];
-    const datum = decodeStakeDatum(utxo.output.plutusData);
-    return datum.owner.kind === "key" && datum.owner.hash === keyHash
+    if (!holdsPolicy(utxo, ctx.scripts.stake.hash)) return [];
+    const datum = tryDecode(utxo, decodeStakeDatum);
+    return datum !== undefined && datum.owner.kind === "key" && datum.owner.hash === keyHash
       ? [{ utxo, datum, stake: stakeOf(ctx, utxo) }]
       : [];
   });
 }
 
-/** Every open poll. */
+/** Every open poll: the outputs at the proposal address that hold a proposal NFT and a readable datum. */
 export async function listPolls(ctx: ProtocolContext): Promise<Poll[]> {
   const utxos = await ctx.fetcher.fetchAddressUTxOs(proposalAddress(ctx));
   const prefix = ctx.scripts.proposal.hash;
   return utxos.flatMap((utxo) => {
     const unit = utxo.output.amount.find((a) => a.unit.startsWith(prefix))?.unit;
-    if (unit === undefined || utxo.output.plutusData === undefined) return [];
-    return [{ utxo, id: unit.slice(prefix.length), datum: decodeProposalDatum(utxo.output.plutusData) }];
+    const datum = tryDecode(utxo, decodeProposalDatum);
+    return unit === undefined || datum === undefined ? [] : [{ utxo, id: unit.slice(prefix.length), datum }];
   });
 }
 
 /** The poll `id`, or undefined when it has ended. */
 export async function findPoll(ctx: ProtocolContext, id: string): Promise<Poll | undefined> {
   const utxos = await ctx.fetcher.fetchAddressUTxOs(proposalAddress(ctx), ctx.scripts.proposal.hash + id);
-  const utxo = utxos.find((u) => u.output.plutusData !== undefined);
-  return utxo && { utxo, id, datum: decodeProposalDatum(utxo.output.plutusData!) };
+  for (const utxo of utxos) {
+    const datum = tryDecode(utxo, decodeProposalDatum);
+    if (datum !== undefined) return { utxo, id, datum };
+  }
+  return undefined;
 }
 
 type TxIo = { amount?: { unit: string; quantity: string }[] };
@@ -111,13 +127,13 @@ export async function pollBurnConfirmed(ctx: ProtocolContext, id: string): Promi
   }
 }
 
-/** The votes cast in poll `id` that have not been tallied yet. */
+/** The votes cast in poll `id` that have not been tallied yet: outputs holding a vote NFT with a readable datum. */
 export async function findVotes(ctx: ProtocolContext, id: string): Promise<VoteUtxo[]> {
   const utxos = await ctx.fetcher.fetchAddressUTxOs(voteAddress(ctx));
   return utxos.flatMap((utxo) => {
-    if (utxo.output.plutusData === undefined) return [];
-    const datum = decodeVoteDatum(utxo.output.plutusData);
-    return datum.proposal === id ? [{ utxo, datum }] : [];
+    if (!holdsPolicy(utxo, ctx.scripts.vote.hash)) return [];
+    const datum = tryDecode(utxo, decodeVoteDatum);
+    return datum !== undefined && datum.proposal === id ? [{ utxo, datum }] : [];
   });
 }
 
