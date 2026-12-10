@@ -7,6 +7,7 @@ import {
   type BuiltTx,
   type IFetcher,
   output,
+  serializeRewardAddress,
   type TxBuilder,
   toMeshUtxo,
 } from "@meshsdk/core";
@@ -62,6 +63,45 @@ const REF_BATCHES = (s: ProtocolScripts): Script[][] => [
   [s.effects.yes, s.effects.no, s.effects.void],
 ];
 
+/**
+ * The terms must name exactly the three effects this deployment derives: a
+ * verdict whose effect is another script could never settle its question.
+ */
+export function assertTermsNameOurEffects(terms: Terms, scripts: ProtocolScripts): void {
+  const wanted = {
+    effectYes: scripts.effects.yes.hash,
+    effectNo: scripts.effects.no.hash,
+    effectVoid: scripts.effects.void.hash,
+  };
+  for (const [field, hash] of Object.entries(wanted) as [keyof typeof wanted, string][]) {
+    if (terms[field] !== hash) {
+      throw new Error(`terms.${field} is ${terms[field]}, but the derived effect is ${hash}`);
+    }
+  }
+}
+
+/**
+ * Every effect's credential must be registered, or the court's winner could
+ * not be withdrawn from. Providers that can not report stake accounts are
+ * taken at the word of the registration transaction.
+ */
+async function assertEffectsRegistered(input: DeployInput, scripts: ProtocolScripts): Promise<void> {
+  for (const effect of [scripts.effects.yes, scripts.effects.no, scripts.effects.void]) {
+    const reward = serializeRewardAddress(effect.hash, true, input.networkId as 0 | 1);
+    let info: { active: boolean } | undefined;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      try {
+        info = await input.fetcher.fetchAccountInfo(reward);
+      } catch {
+        return; // this provider has no stake accounts to ask
+      }
+      if (info.active) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    if (!info?.active) throw new Error(`the credential of effect ${effect.hash} is not registered`);
+  }
+}
+
 export async function deploy(input: DeployInput): Promise<Deployment> {
   const { params, payer, send } = input;
   const scripts = deriveScripts(params);
@@ -72,6 +112,7 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
     params,
     scripts,
   });
+  assertTermsNameOurEffects(input.terms(scripts), scripts);
   const steps: Record<string, string> = {};
   const run = async (step: string, built: BuiltTx) => {
     await send(built, step);
@@ -151,6 +192,8 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
       { payer, canSelect },
     ),
   );
+
+  await assertEffectsRegistered(input, scripts);
 
   return { ctx, steps };
 }
