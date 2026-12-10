@@ -12,7 +12,7 @@ use standing_answer/types.{Action, Ask, Burn, MintAction}
 validator answer(
   settings_policy: PolicyId,
   settings_token: AssetName,
-  _proposal_policy: PolicyId,
+  proposal_policy: PolicyId,
 ) {
   mint(redeemer: MintAction, policy_id: PolicyId, self: Transaction) {
     when redeemer is {
@@ -35,7 +35,7 @@ validator answer(
     self: Transaction,
   ) {
     expect Some(_) = datum
-    rules.validate_spend(redeemer, self, own_ref)
+    rules.validate_spend(redeemer, self, own_ref, proposal_policy)
   }
 
   else(_) {

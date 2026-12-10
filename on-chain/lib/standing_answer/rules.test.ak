@@ -11,14 +11,21 @@ use standing_answer/mock.{
   question_ref, record_ada, ref, requester, reward, seed_ref, settings_policy,
   settings_token, spending, terms, window, with_tag,
 }
-use standing_answer/rules.{fee_of, validate_ask, validate_burn, validate_spend}
+use standing_answer/rules.{fee_of, validate_ask, validate_burn}
 use standing_answer/types.{
-  Answer, AnswerDatum, Answered, CancelAsk, Dispute, Expire, Final,
-  FinaliseByCourt, FinaliseUnchallenged, Question, Terms, Unchallenged, Void,
-  Yes,
+  Answer, AnswerDatum, Answered, CancelAsk, Final,
+  FinaliseUnchallenged, Question, Terms, Unchallenged, Void, Yes,
 }
 
 // ----------------------------------------------------------------- helpers
+
+fn validate_spend(
+  action: types.Action,
+  tx: Transaction,
+  own_ref: transaction.OutputReference,
+) -> Bool {
+  rules.validate_spend(action, tx, own_ref, mock.proposal_policy)
+}
 
 fn ask(tx: Transaction) -> Bool {
   validate_ask(tx, policy, seed_ref(), settings_policy, settings_token)
@@ -126,7 +133,16 @@ test ask_without_settings_fails() fail {
 }
 
 test ask_with_settings_under_another_policy_fails() fail {
-  validate_ask(ask_tx(), policy, seed_ref(), policy, settings_token)
+  // A settings-shaped UTxO whose token sits under a different policy.
+  let genuine = mock.settings_input()
+  let forged = transaction.Input {
+    ..genuine,
+    output: Output {
+      ..genuine.output,
+      value: from_lovelace(2_000_000) |> add(policy, settings_token, 1),
+    },
+  }
+  ask(Transaction { ..ask_tx(), reference_inputs: [forged] })
 }
 
 test ask_when_seed_is_not_spent_fails() fail {
@@ -354,21 +370,68 @@ test cancel_with_payout_for_another_question_fails() fail {
   )
 }
 
+/// A cancellation after the deadline that pays the requester everything the
+/// question UTxO holds.
+fn late_cancel_tx(datum: AnswerDatum, lovelace: Int) -> Transaction {
+  Transaction {
+    ..cancel_tx(),
+    inputs: [question_input(question_ref(), datum, lovelace)],
+    validity_range: interval.after(answer_by + 1),
+    outputs: [mock.payout(requester(), lovelace)],
+  }
+}
+
+test late_cancel_of_an_open_question_works() {
+  do_cancel(late_cancel_tx(open_datum(), reward + record_ada))
+}
+
 test cancel_after_an_answer_fails() fail {
-  let tx = cancel_tx()
+  do_cancel(
+    late_cancel_tx(answered_datum(answered_at()), reward + record_ada + bond),
+  )
+}
+
+test cancel_at_the_deadline_fails() fail {
   do_cancel(
     Transaction {
-      ..tx,
-      inputs: [
-        question_input(
-          question_ref(),
-          answered_datum(answered_at()),
-          reward + record_ada + bond,
-        ),
-      ],
-      validity_range: interval.after(answer_by + 1),
+      ..late_cancel_tx(open_datum(), reward + record_ada),
+      validity_range: interval.after(answer_by),
     },
   )
+}
+
+test cancel_burning_another_token_fails() fail {
+  do_cancel(
+    Transaction { ..cancel_tx(), mint: from_asset(policy, "another", -1) },
+  )
+}
+
+fn script_requester() -> address.Address {
+  address.from_script(
+    #"09090909090909090909090909090909090909090909090909090909",
+  )
+}
+
+fn script_cancel_tx() -> Transaction {
+  let datum = AnswerDatum {
+    ..open_datum(),
+    question: Question { ..question(), requester: script_requester() },
+  }
+  Transaction {
+    ..cancel_tx(),
+    inputs: [question_input(question_ref(), datum, reward + record_ada)],
+    outputs: [mock.payout(script_requester(), reward + record_ada)],
+    extra_signatories: [],
+    withdrawals: [Pair(script_requester().payment_credential, 0)],
+  }
+}
+
+test cancel_by_a_script_requester_works() {
+  do_cancel(script_cancel_tx())
+}
+
+test cancel_by_a_script_requester_without_its_withdrawal_fails() fail {
+  do_cancel(Transaction { ..script_cancel_tx(), withdrawals: [] })
 }
 
 // ------------------------------------------------------------------ answer
@@ -442,21 +505,8 @@ test undersized_bond_fails() fail {
   do_answer(Transaction { ..tx, outputs: [out] })
 }
 
-test oversized_evidence_fails() fail {
-  validate_spend(
-    Answer {
-      answer: Yes,
-      answerer: answerer(),
-      evidence_url: bytes_of_length(129),
-    },
-    answer_tx(),
-    question_ref(),
-  )
-}
-
-test evidence_at_the_limit_works() {
+fn answer_with_evidence(evidence: ByteArray) -> Bool {
   let upper = event_time + 600_000
-  let evidence = bytes_of_length(128)
   let tx = answer_tx()
   let datum = AnswerDatum {
     ..open_datum(),
@@ -472,6 +522,14 @@ test evidence_at_the_limit_works() {
     Transaction { ..tx, outputs: [only_output(tx) |> with_datum(datum)] },
     question_ref(),
   )
+}
+
+test oversized_evidence_fails() fail {
+  answer_with_evidence(bytes_of_length(129))
+}
+
+test evidence_at_the_limit_works() {
+  answer_with_evidence(bytes_of_length(128))
 }
 
 test answer_recorded_differently_from_the_redeemer_fails() fail {
@@ -513,6 +571,8 @@ test answer_changing_the_terms_fails() fail {
 }
 
 test answering_twice_fails() fail {
+  // The input is already answered; the output is what a second answer with a
+  // second bond would look like.
   let tx = answer_tx()
   do_answer(
     Transaction {
@@ -522,6 +582,12 @@ test answering_twice_fails() fail {
           question_ref(),
           answered_datum(answered_at()),
           reward + record_ada + bond,
+        ),
+      ],
+      outputs: [
+        question_output(
+          answered_datum(answered_at()),
+          reward + record_ada + 2 * bond,
         ),
       ],
     },
@@ -772,13 +838,28 @@ test one_payout_cannot_cover_the_answerer_and_the_fee_address_fails() fail {
   )
 }
 
-test finalise_leaving_extra_lovelace_in_the_record_fails() fail {
+test finalise_with_a_topped_up_record_works() {
   let tx = finalise_tx()
   expect [_, rest_a, rest_b] = tx.outputs
   do_finalise(
     Transaction {
       ..tx,
-      outputs: [question_output(final_datum(), record_ada + 1), rest_a, rest_b],
+      outputs: [
+        question_output(final_datum(), record_ada + 1_000_000),
+        rest_a,
+        rest_b,
+      ],
+    },
+  )
+}
+
+test finalise_with_the_record_below_record_ada_fails() fail {
+  let tx = finalise_tx()
+  expect [_, rest_a, rest_b] = tx.outputs
+  do_finalise(
+    Transaction {
+      ..tx,
+      outputs: [question_output(final_datum(), record_ada - 1), rest_a, rest_b],
     },
   )
 }
@@ -840,18 +921,6 @@ test answering_a_settled_question_fails() fail {
 
 test cancelling_a_settled_question_fails() fail {
   do_cancel(settled_tx())
-}
-
-test dispute_is_not_enabled() fail {
-  validate_spend(Dispute, finalise_tx(), question_ref())
-}
-
-test court_settlement_is_not_enabled() fail {
-  validate_spend(FinaliseByCourt, finalise_tx(), question_ref())
-}
-
-test expiry_is_not_enabled() fail {
-  validate_spend(Expire, finalise_tx(), question_ref())
 }
 
 // -------------------------------------------------------------- properties
@@ -1001,14 +1070,11 @@ test prop_finalise_underpaying_the_answerer_fails(
   !do_finalise(tx)
 }
 
-/// The record keeps exactly its own lovelace: any other amount is rejected.
-test prop_finalise_changing_the_record_lovelace_fails(
+/// The record keeps at least its own lovelace; a smaller amount is rejected.
+test prop_finalise_with_a_smaller_record_fails(
   ((reward_amount, bond_amount, bps, record), delta) via fuzz.tuple(
     money(),
-    fuzz.either(
-      fuzz.int_between(-999_999, -1),
-      fuzz.int_between(1, 1_000_000_000),
-    ),
+    fuzz.int_between(-999_999, -1),
   ),
 ) {
   let fee_amount = fee_of(reward_amount, bps)
@@ -1022,6 +1088,26 @@ test prop_finalise_changing_the_record_lovelace_fails(
     record + delta,
   )
   !do_finalise(tx)
+}
+
+/// A bigger record (a top-up from the submitter) is accepted.
+test prop_finalise_with_a_topped_up_record_works(
+  ((reward_amount, bond_amount, bps, record), extra) via fuzz.tuple(
+    money(),
+    fuzz.int_between(0, 1_000_000_000),
+  ),
+) {
+  let fee_amount = fee_of(reward_amount, bps)
+  let owed = bond_amount + reward_amount - fee_amount
+  let tx = settlement(
+    reward_amount,
+    bond_amount,
+    bps,
+    record,
+    owed,
+    record + extra,
+  )
+  do_finalise(tx)
 }
 
 /// An answer's continuation must hold exactly the input plus one bond.
