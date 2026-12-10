@@ -138,8 +138,10 @@ export async function devnetEnv(): Promise<Env> {
             try {
               // the faucet counts in ADA
               await provider.addressTopup(address, String(amount / 1_000_000n));
+              console.log(`topup ${amount / 1_000_000n} ADA ok`);
               break;
             } catch (err) {
+              console.log(`topup ${amount / 1_000_000n} ADA failed (try ${attempt}): ${String(err).slice(0, 200)}`);
               if (attempt >= 8) throw err;
               await sleep(1500 * attempt);
             }
