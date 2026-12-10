@@ -68,27 +68,27 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
       answerBy: slotStart(env.builder, now + 1_200_000),
     });
     await env.send(built, "ask");
-    await failsWith("answer before the event", answer(ctx, w.actors.answerer, id, { answer: "yes" }));
+    await failsWith("answer before the event", /is not before until/, answer(ctx, w.actors.answerer, id, { answer: "yes" }));
   });
 
   it("answer_twice_is_refused", async () => {
     const w = await world();
     const id = await askNow(w);
     await answerAs(w, id, "yes");
-    await failsWith("answer twice", answer(ctxOf(w), w.actors.answerer, id, { answer: "no" }));
+    await failsWith("answer twice", "the question is not open", answer(ctxOf(w), w.actors.answerer, id, { answer: "no" }));
   });
 
   it("cancel_after_an_answer_is_refused", async () => {
     const w = await world();
     const id = await askNow(w);
     await answerAs(w, id, "yes");
-    await failsWith("cancel after answer", cancelAsk(ctxOf(w), w.actors.requester, id));
+    await failsWith("cancel after answer", "only an open question can be cancelled", cancelAsk(ctxOf(w), w.actors.requester, id));
   });
 
   it("cancel_between_event_and_deadline_is_not_valid", async () => {
     const w = await world();
     const id = await askNow(w);
-    await failsWith("cancel during the answering time", env.send(await cancelAsk(ctxOf(w), w.actors.requester, id)));
+    await failsWith("cancel during the answering time", "not valid yet", env.send(await cancelAsk(ctxOf(w), w.actors.requester, id)));
   });
 
   it("finalise_before_the_window_closes_is_not_valid", async () => {
@@ -96,7 +96,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const id = await askNow(w);
     await answerAs(w, id, "yes");
     await failsWith(
-      "finalise too early",
+      "finalise too early", "not valid yet",
       env.send(await finaliseUnchallenged(ctxOf(w), w.actors.keeper, id)),
     );
   });
@@ -108,7 +108,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const at = await answerAs(w, id, "yes");
     const [position] = await stakePositions(w, 100n);
     env.sim.advanceTo(at + ANSWER_WINDOW + 5_000);
-    await failsWith("dispute after the window", dispute(ctx, w.actors.judge, id, position!));
+    await failsWith("dispute after the window", /script evaluation failed: Spend\[\d\] failed/, dispute(ctx, w.actors.judge, id, position!));
   });
 
   it("dispute_with_too_little_stake_fails", async () => {
@@ -116,7 +116,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const id = await askNow(w);
     await answerAs(w, id, "yes");
     const [position] = await stakePositions(w, 99n);
-    await failsWith("dispute with 99 of 100", dispute(ctxOf(w), w.actors.judge, id, position!));
+    await failsWith("dispute with 99 of 100", /script evaluation failed: Spend\[\d\] failed/, dispute(ctxOf(w), w.actors.judge, id, position!));
   });
 
   it("a_disputed_answer_can_not_be_finalised_unchallenged", async () => {
@@ -128,7 +128,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const { built } = await dispute(ctx, w.actors.judge, id, position!);
     await env.send(built, "dispute");
     env.sim.advanceTo(at + ANSWER_WINDOW + 1_000);
-    await failsWith("finalise a disputed answer", finaliseUnchallenged(ctx, w.actors.keeper, id));
+    await failsWith("finalise a disputed answer", "the question is not answered", finaliseUnchallenged(ctx, w.actors.keeper, id));
   });
 
   it("a_tally_needs_a_vote", async () => {
@@ -140,7 +140,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const { built, pollId } = await dispute(ctx, w.actors.judge, id, position!);
     await env.send(built, "dispute");
     await env.send(await acceptDraft(ctx, w.actors.keeper, await pollOf(w, pollId)), "accept-draft");
-    await failsWith("tally of nothing", tally(ctx, w.actors.keeper, await pollOf(w, pollId), []));
+    await failsWith("tally of nothing", "not in its tally stage", tally(ctx, w.actors.keeper, await pollOf(w, pollId), []));
   });
 
   it("expire_with_a_winning_poll_fails", async () => {
@@ -148,7 +148,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const ctx = ctxOf(w);
     const { id, tallyEnd } = await courtUntilTallied(w, "no");
     await env.waitUntil(tallyEnd);
-    await failsWith("expire a poll that has a winner", expire(ctx, w.actors.keeper, id));
+    await failsWith("expire a poll that has a winner", /script evaluation failed: Spend\[\d\] failed/, expire(ctx, w.actors.keeper, id));
   });
 
   it("expire_refuses_a_poll_the_indexer_does_not_list_unless_its_burn_is_confirmed", async () => {
@@ -169,7 +169,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
       (q.datum.state as { at: number }).at,
       q.datum.terms,
     );
-    const message = await failsWith("expire on a gap in the indexer", expire(blind, w.actors.keeper, id, late + 1));
+    const message = await failsWith("expire on a gap in the indexer", "burn is not confirmed", expire(blind, w.actors.keeper, id, late + 1));
     expect(message).toContain("burn is not confirmed");
   });
 
@@ -205,7 +205,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     await env.waitUntil(late + 1_000);
     env.sim.historyDown = true;
     try {
-      const message = await failsWith("expire with no history", expire(ctx, w.actors.keeper, id));
+      const message = await failsWith("expire with no history", "burn is not confirmed", expire(ctx, w.actors.keeper, id));
       expect(message).toContain("burn is not confirmed");
     } finally {
       env.sim.historyDown = false;
@@ -242,7 +242,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const market = marketOf(w);
     const takerBy = (await chainNow(env.fetcher)) + 3_600_000;
     await failsWith(
-      "offer over the cap",
+      "offer over the cap", "the stake is over the cap",
       offer(ctx, market, w.actors.requester, { questionId: id, side: "yes", stake: 2_600_000n, takerBy }),
     );
     // an offer made without the builder runs no script, but it can not be taken
@@ -262,7 +262,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     );
     await env.send(tx, "bet-offer-over-cap");
     const bet = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === tx.txHash)!;
-    await failsWith("take over the cap", take(ctx, market, w.actors.keeper, bet));
+    await failsWith("take over the cap", /script evaluation failed: Spend\[\d\] failed/, take(ctx, market, w.actors.keeper, bet));
     // ... and its maker can still take it back
     await env.send(await cancelBet(ctx, market, w.actors.requester, bet), "bet-cancel");
     void q;
@@ -275,7 +275,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const at = await answerAs(w, id, "yes");
     env.sim.advanceTo(at + ANSWER_WINDOW);
     await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");
-    await failsWith("take after the record", take(ctx, market, w.actors.keeper, bet));
+    await failsWith("take after the record", /script evaluation failed: Spend\[\d\] failed/, take(ctx, market, w.actors.keeper, bet));
   });
 
   it("a_bet_is_not_settled_before_the_question", async () => {
@@ -285,7 +285,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const { built } = await take(ctx, market, w.actors.keeper, bet);
     await env.send(built, "bet-take");
     const matched = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === built.txHash)!;
-    await failsWith("settle an open question", settle(ctx, market, w.actors.keeper, matched));
+    await failsWith("settle an open question", "not settled yet", settle(ctx, market, w.actors.keeper, matched));
   });
 
   it("a_matched_bet_is_refunded_once_the_question_never_settled", async () => {
@@ -296,7 +296,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     await env.send(built, "bet-take");
     const live = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === built.txHash)!;
     // too early
-    await failsWith("timeout before settle_by", env.send(await timeoutBet(ctx, market, w.actors.answerer, live)));
+    await failsWith("timeout before settle_by", "not valid yet", env.send(await timeoutBet(ctx, market, w.actors.answerer, live)));
     env.sim.advanceTo(matched.settleBy);
     const refund = await timeoutBet(ctx, market, w.actors.answerer, live);
     await env.send(refund, "bet-timeout");
@@ -315,7 +315,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     env.sim.advanceTo(at + ANSWER_WINDOW);
     await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");
     env.sim.advanceTo(matched.settleBy);
-    await failsWith("timeout with a record", timeoutBet(ctx, market, w.actors.answerer, live));
+    await failsWith("timeout with a record", /script evaluation failed: Spend\[\d\] failed/, timeoutBet(ctx, market, w.actors.answerer, live));
     // the bet is paid from the record instead
     await env.send((await settle(ctx, market, w.actors.keeper, live)).built, "bet-settle");
   });

@@ -59,13 +59,15 @@ import {
 import type { Env } from "./env.js";
 import { type Actors, ANSWER_WINDOW, BOND, COURT, newActors, type Protocol, REWARD } from "./protocol.js";
 
-/** The promise must fail, and its reason is printed so it can be checked. */
-export async function failsWith(label: string, promise: Promise<unknown>): Promise<string> {
+/** The promise must fail, and for the stated reason: its message must match `expected`. */
+export async function failsWith(label: string, expected: string | RegExp, promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
   } catch (err) {
     const message = String((err as Error).message ?? err);
     console.log(`${label}: ${message.slice(0, 400)}`);
+    const matches = typeof expected === "string" ? message.includes(expected) : expected.test(message);
+    if (!matches) throw new Error(`${label}: failed for another reason than ${expected}: ${message.slice(0, 400)}`);
     return message;
   }
   throw new Error(`${label}: expected a failure, but it succeeded`);
@@ -155,6 +157,12 @@ export function paidTo(built: BuiltTx, address: string): bigint {
     .reduce((sum, o) => sum + BigInt(o.value.lovelace ?? 0n), 0n);
 }
 
+/** The lovelace held at `address` on the chain right now. */
+export async function lovelaceAt(env: Env, address: string): Promise<bigint> {
+  const utxos = await env.fetcher.fetchAddressUTxOs(address);
+  return utxos.reduce((sum, u) => sum + lovelaceOf(u), 0n);
+}
+
 export async function expectFinal(w: World, id: string, verdict: Verdict, how: string) {
   const q = await requireQuestion(ctxOf(w), id);
   expect(q.datum.state.kind).toBe("final");
@@ -184,7 +192,7 @@ export function inLimits(label: string, built: BuiltTx): void {
 
 // ------------------------------------------------------------ the scenarios
 
-/** E1: nobody challenges; the answerer is paid once the window closes. */
+/** nobody challenges; the answerer is paid once the window closes. */
 export async function unchallenged(w: World) {
   const ctx = ctxOf(w);
   const id = await askNow(w);
@@ -193,14 +201,19 @@ export async function unchallenged(w: World) {
   // too early: the window is still open
   await expect(
     w.env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "early-finalise"),
-  ).rejects.toThrow();
+  ).rejects.toThrow("not valid yet");
 
   await w.env.waitUntil(at + ANSWER_WINDOW);
   const built = await finaliseUnchallenged(ctx, w.actors.keeper, id);
+  const answerer = await payerAddress(ctx, w.actors.answerer);
+  const [answererBefore, feesBefore] = [await lovelaceAt(w.env, answerer), await lovelaceAt(w.env, w.protocol.feeAddress)];
   await w.env.send(built, "finalise-unchallenged");
   await expectFinal(w, id, "yes", "unchallenged");
-  expect(paidTo(built, await payerAddress(ctx, w.actors.answerer))).toBeGreaterThanOrEqual(BOND + REWARD - fee);
+  expect(paidTo(built, answerer)).toBeGreaterThanOrEqual(BOND + REWARD - fee);
   expect(paidTo(built, w.protocol.feeAddress)).toBe(fee);
+  // and what the chain now holds for them
+  expect((await lovelaceAt(w.env, answerer)) - answererBefore).toBe(BOND + REWARD - fee);
+  expect((await lovelaceAt(w.env, w.protocol.feeAddress)) - feesBefore).toBe(fee);
   return id;
 }
 
@@ -263,7 +276,7 @@ export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = 
 }
 
 /**
- * E2 / E3 / E10: one real dispute from Ask to the court's verdict. Ask, a
+ * One real dispute from Ask to the court's verdict. Ask, a
  * wrong Answer, Dispute (our spend, the court's stake spend and the poll
  * mint in one transaction), AcceptDraft, a vote from a second position,
  * EndVotingStage, TallyVotes, then EndProposal + the effect +
@@ -277,6 +290,9 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
   await env.waitUntil(tallyEnd);
   const { built: finaliseTx, verdict } = await finaliseByCourt(ctx, actors.keeper, id);
   expect(verdict).toBe(chosen);
+  const winner = chosen === "yes" ? actors.answerer : actors.judge;
+  const winnerAddress = await payerAddress(ctx, winner);
+  const [winnerBefore, feesBefore] = [await lovelaceAt(env, winnerAddress), await lovelaceAt(env, w.protocol.feeAddress)];
   await env.send(finaliseTx, "finalise-by-court");
 
   if (size === "max") {
@@ -285,13 +301,14 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
   }
 
   await expectFinal(w, id, chosen, "court");
-  const winner = chosen === "yes" ? actors.answerer : actors.judge;
-  expect(paidTo(finaliseTx, await payerAddress(ctx, winner))).toBeGreaterThanOrEqual(2n * BOND + REWARD - fee);
+  expect(paidTo(finaliseTx, winnerAddress)).toBeGreaterThanOrEqual(2n * BOND + REWARD - fee);
   expect(paidTo(finaliseTx, w.protocol.feeAddress)).toBe(fee);
+  expect((await lovelaceAt(env, winnerAddress)) - winnerBefore).toBe(2n * BOND + REWARD - fee);
+  expect((await lovelaceAt(env, w.protocol.feeAddress)) - feesBefore).toBe(fee);
   return { id, pollId, disputeTx, finaliseTx };
 }
 
-/** E4: the court never reaches a verdict; the question ends void and both bonds go to the sink. */
+/** The court never reaches a verdict; the question ends void and both bonds go to the sink. */
 export async function noVerdict(w: World, how: "no votes" | "draft rejected" | "poll closed alone") {
   const ctx = ctxOf(w);
   const { actors, env } = w;
@@ -324,7 +341,7 @@ export async function noVerdict(w: World, how: "no votes" | "draft rejected" | "
       // too early: the question must wait out the court's time and a grace period
       const q = await requireQuestion(ctx, id);
       if (q.datum.state.kind !== "disputed") throw new Error("not disputed");
-      await failsWith("expire with the poll gone, too early", expire(ctx, actors.keeper, id));
+      await failsWith("expire with the poll gone, too early", "the question expires after", expire(ctx, actors.keeper, id));
       console.log(`orphan: waiting until ${overdueAfter(q.datum.state.at, q.datum.terms)}, now ${await chainNow(env.fetcher)}`);
       await env.waitUntil(overdueAfter(q.datum.state.at, q.datum.terms));
       console.log("orphan: overdue reached");
@@ -336,20 +353,24 @@ export async function noVerdict(w: World, how: "no votes" | "draft rejected" | "
 
   // a poll without a winner can not settle by verdict
   if (how !== "poll closed alone") {
-    await expect(finaliseByCourt(ctx, actors.keeper, id)).rejects.toThrow();
+    await expect(finaliseByCourt(ctx, actors.keeper, id)).rejects.toThrow("the poll has no winner");
   }
 
   const built = await expire(ctx, actors.keeper, id);
+  const requester = await payerAddress(ctx, actors.requester);
+  const [sinkBefore, requesterBefore] = [await lovelaceAt(env, w.protocol.sinkAddress), await lovelaceAt(env, requester)];
   await env.send(built, "expire");
   await expectFinal(w, id, "void", "expired");
   expect(paidTo(built, w.protocol.sinkAddress)).toBe(2n * BOND);
-  expect(paidTo(built, await payerAddress(ctx, actors.requester))).toBe(REWARD);
+  expect(paidTo(built, requester)).toBe(REWARD);
+  expect((await lovelaceAt(env, w.protocol.sinkAddress)) - sinkBefore).toBe(2n * BOND);
+  expect((await lovelaceAt(env, requester)) - requesterBefore).toBe(REWARD);
   expect(await findPoll(ctx, pollId)).toBeUndefined();
   void disputeTx;
 }
 
 /**
- * E7: Settings change, then close, after a question was asked. The question
+ * Settings change, then close, after a question was asked. The question
  * keeps its terms and settles.
  */
 export async function settingsChange(w: World, deployer: import("@meshsdk/core").MeshWallet) {
@@ -367,9 +388,33 @@ export async function settingsChange(w: World, deployer: import("@meshsdk/core")
   expect((await fetchSettings(ctx)).state.terms.bond).toBe(bigger.bond);
   const second = await askNow(w);
 
+  // a change that is waiting is reported by ask; one that names other effects is refused once applied
+  const wrong = { ...bigger, effectYes: "ff".repeat(28) };
+  const { built: wrongProposal, applyAfter: wrongAfter } = await proposeTerms(ctx, deployer, wrong, { ttlMs: 8_000 });
+  await env.send(wrongProposal, "propose-wrong-effect");
+  const now = await chainNow(env.fetcher);
+  const sample = {
+    text: "Did the test run?",
+    source: "the test log",
+    eventTime: slotStart(env.builder, now - 5_000),
+    voidRule: "void if the log is missing",
+    requester: await payerAddress(ctx, actors.requester),
+    reward: REWARD,
+    answerBy: slotStart(env.builder, now + 3_600_000),
+  };
+  const waiting = await ask(ctx, actors.requester, sample);
+  expect(waiting.pending).toEqual({ terms: wrong, applyAfter: wrongAfter });
+  await env.waitUntil(wrongAfter);
+  await env.send(await applyTerms(ctx, deployer), "apply-wrong-effect");
+  await expect(ask(ctx, actors.requester, sample)).rejects.toThrow("derived effect");
+  const { built: repair, applyAfter: repairAfter } = await proposeTerms(ctx, deployer, bigger, { ttlMs: 8_000 });
+  await env.send(repair, "propose-repair");
+  await env.waitUntil(repairAfter);
+  await env.send(await applyTerms(ctx, deployer), "apply-repair");
+
   // then Settings are closed for good
   await env.send(await closeSettings(ctx, deployer), "close-settings");
-  await expect(askNow(w)).rejects.toThrow();
+  await expect(askNow(w)).rejects.toThrow("Settings UTxO not found");
 
   // both questions settle under the terms they were asked with
   const at1 = await answerAs(w, first, "yes");
@@ -387,7 +432,7 @@ export async function settingsChange(w: World, deployer: import("@meshsdk/core")
 }
 
 /**
- * E8: ways to end a court poll without settling its question, none of which
+ * Ways to end a court poll without settling its question, none of which
  * work: a poll anyone made that lists our effects, and a copy of a question
  * that holds no question token.
  */
@@ -461,7 +506,7 @@ export async function attacks(w: World) {
   // 1. the rogue poll can not end with our Yes effect: no question is settled with it
   const rogueLive = await pollOf(w, rogue);
   await failsWith(
-    "rogue poll with our effect",
+    "rogue poll with our effect", /script evaluation failed: Reward\[0\] failed/,
     build(ctx, endProposalParts({
       script: scripts.proposal,
       proposalUtxo: rogueLive.utxo,
@@ -507,13 +552,13 @@ export async function attacks(w: World) {
         winnerEffect: { script: scripts.effects.yes },
       }),
     ], actors.keeper);
-  await failsWith("rogue poll with the real question", settle(await pollOf(w, rogue)));
+  await failsWith("rogue poll with the real question", /script evaluation failed: Spend\[\d\] failed/, settle(await pollOf(w, rogue)));
 
   // 3. a copy of the question with no question token can not end the real poll
   const fake = await fakeQuestion(w, live);
   const realPoll = await pollOf(w, pollId);
   await failsWith(
-    "copy of the question",
+    "copy of the question", /script evaluation failed: Spend\[\d\] failed/,
     build(ctx, [
       spend.plutus({
         utxo: fake,
@@ -561,20 +606,19 @@ async function fakeQuestion(w: World, q: QuestionUtxo): Promise<UTxO> {
 }
 
 /**
- * E9: nobody can change the court's settings. Their one authority is the gate,
+ * Nobody can change the court's settings. Their one authority is the gate,
  * which approved the launch and nothing since.
  */
 export async function courtSettingsAreFixed(w: World) {
   const ctx = ctxOf(w);
   const { scripts } = ctx;
-  const { proposeParts, daoSettingsToData } = await import("@contracts-library/meshjs");
+  const { proposeParts, applyParts, closeParts } = await import("@contracts-library/meshjs");
   const { findCourtSettings } = await import("../src/dao.js");
   const { courtSettingsValue } = await import("../src/scripts.js");
   const utxo = await findCourtSettings(ctx);
   const current = courtSettingsValue(ctx.params, scripts);
-  void daoSettingsToData;
   await failsWith(
-    "change the court settings",
+    "change the court settings", /script evaluation failed: Spend\[\d\] failed/,
     build(
       ctx,
       proposeParts({
@@ -591,10 +635,55 @@ export async function courtSettingsAreFixed(w: World) {
     ),
   );
 
+  // nor apply a change: the datum has none waiting, and the gate approves nothing now
+  await failsWith(
+    "apply a change to the court settings",
+    /script evaluation failed: Spend\[\d\] failed/,
+    build(
+      ctx,
+      applyParts({
+        script: scripts.courtSettings,
+        settingsUtxo: utxo,
+        datum: { current, next: current, nextApply: 0 },
+        validFrom: await chainNow(w.env.fetcher),
+        applyAuth: { kind: "script", hash: scripts.gate.hash },
+        authorizer: { scriptCbor: scripts.gate.code, scriptHash: scripts.gate.hash },
+      }),
+      w.actors.keeper,
+    ),
+  );
+
+  // nor close them
+  await failsWith(
+    "close the court settings",
+    /script evaluation failed: (Spend|Reward)\[\d\] failed/,
+    build(
+      ctx,
+      closeParts({
+        script: scripts.courtSettings,
+        settingsUtxo: utxo,
+        applyAuth: { kind: "script", hash: scripts.gate.hash },
+        authorizer: { scriptCbor: scripts.gate.code, scriptHash: scripts.gate.hash },
+      }),
+      w.actors.keeper,
+    ),
+  );
+
+  // what is on chain is what the parameters say: read it back, and see a lie caught
+  const { verifyDeployment } = await import("../src/deploy.js");
+  await verifyDeployment(ctx.params, w.env.fetcher, ctx.networkId);
+  await expect(
+    verifyDeployment(
+      { ...ctx.params, courtThresholds: { ...ctx.params.courtThresholds, execute: 1n } },
+      w.env.fetcher,
+      ctx.networkId,
+    ),
+  ).rejects.toThrow(/thresholds differ/);
+
   // and the gate, asked on its own, approves nothing
   const { withdrawal } = await import("@meshsdk/core");
   await failsWith(
-    "ask the gate to approve",
+    "ask the gate to approve", /script evaluation failed: Reward\[0\] failed/,
     build(
       ctx,
       withdrawal.plutus({
@@ -657,16 +746,21 @@ async function settleAndCheck(w: World, bet: BetUtxo, verdict: Verdict) {
   if (bet.datum.kind !== "matched") throw new Error("not matched");
   const { built, verdict: seen } = await settle(ctx, market, w.actors.answerer, bet);
   expect(seen).toBe(verdict);
+  const dues = betDues(bet.datum, verdict, market);
+  const payer = await payerAddress(ctx, w.actors.answerer);
+  const before = await Promise.all(dues.map((due) => lovelaceAt(w.env, due.address)));
   await w.env.send(built, "bet-settle");
-  for (const due of betDues(bet.datum, verdict, market)) {
+  for (const [i, due] of dues.entries()) {
     expect(paidTo(built, due.address)).toBeGreaterThanOrEqual(due.lovelace);
+    // whoever did not pay for the transaction gains exactly what the chain now holds for them
+    if (due.address !== payer) expect((await lovelaceAt(w.env, due.address)) - before[i]!).toBeGreaterThanOrEqual(due.lovelace);
   }
   expect((await findBets(ctx, market)).some((b) => b.utxo.input.txHash === bet.utxo.input.txHash && b.utxo.input.outputIndex === bet.utxo.input.outputIndex)).toBe(false);
   return built;
 }
 
 /**
- * E5: a bet is offered and taken while the question is open, then paid from
+ * A bet is offered and taken while the question is open, then paid from
  * the question's settled record. The record is `how`: an unchallenged answer,
  * or a court's verdict (a side wins, or void refunds both).
  */
@@ -707,7 +801,7 @@ export async function betSettles(w: World, how: "unchallenged" | "court no" | "c
 }
 
 /**
- * E6: the authority credential of a result passes only in a transaction that
+ * The authority credential of a result passes only in a transaction that
  * references the question settled with that very result.
  */
 export async function authorityVouches(w: World) {
@@ -720,7 +814,7 @@ export async function authorityVouches(w: World) {
   // nothing is settled yet: no result is vouched for
   const at = await answerAs(w, id, "yes");
   for (const v of ["yes", "no", "void"] as const) {
-    await failsWith(`vouch ${v} before the record`, vouch(ctx, actors.keeper, id, v));
+    await failsWith(`vouch ${v} before the record`, /script evaluation failed: Reward\[0\] failed/, vouch(ctx, actors.keeper, id, v));
   }
 
   await env.waitUntil(at + ANSWER_WINDOW);
@@ -728,6 +822,6 @@ export async function authorityVouches(w: World) {
 
   // only the credential of the settled result passes
   await env.send(await vouch(ctx, actors.keeper, id, "yes"), "vouch-yes");
-  await failsWith("vouch no after yes", vouch(ctx, actors.keeper, id, "no"));
-  await failsWith("vouch void after yes", vouch(ctx, actors.keeper, id, "void"));
+  await failsWith("vouch no after yes", /script evaluation failed: Reward\[0\] failed/, vouch(ctx, actors.keeper, id, "no"));
+  await failsWith("vouch void after yes", /script evaluation failed: Reward\[0\] failed/, vouch(ctx, actors.keeper, id, "void"));
 }
