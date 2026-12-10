@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,6 +19,7 @@ jobs:
       - name: Install Aiken
         run: |
           curl -sSfL https://github.com/aiken-lang/aiken/releases/download/v1.1.24/aiken-x86_64-unknown-linux-musl.tar.gz -o aiken.tar.gz
+          echo "c378acccdaf9533f3375ea623c948d3dcb21f7e8c5ecbb741162c53653470b13  aiken.tar.gz" | sha256sum -c -
           tar -xzf aiken.tar.gz
           install -m 0755 aiken-x86_64-unknown-linux-musl/aiken /usr/local/bin/aiken
           aiken --version
@@ -33,6 +37,10 @@ jobs:
 
       - name: Install Yaci DevKit
         run: npm install -g @bloxbean/yaci-devkit@0.12
+
+      - name: Install off-chain dependencies
+        run: npm ci --no-fund --no-audit
+        working-directory: off-chain
 
       - name: Build
         run: just build

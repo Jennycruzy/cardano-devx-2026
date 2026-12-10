@@ -29,7 +29,7 @@
     "pretypecheck": "npm run bundle-blueprint",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "pretest": "npm run bundle-blueprint",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
