@@ -1,6 +1,6 @@
 // Publishes (or clears) the Yaci devnet connection details in the project's
 // shared ../.env, so off-chain/devnet consumers find them at the standard
-// keys defined by the cardano-init interface contract.
+// keys the other components read.
 //
 //   node scripts/set-env.mjs            # write the devnet connection details
 //   node scripts/set-env.mjs --clear    # blank them out again (used by `clean`)

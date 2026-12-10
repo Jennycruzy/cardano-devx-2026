@@ -9,8 +9,8 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Conventions
 
-- One document per protocol or feature (e.g. `giftcard.md`). Add new ones next
-  to it and list them below.
+- One document per protocol or feature (e.g. `bet.md`). Add new ones next to
+  it and list them below.
 - Each document describes **actors**, **assets**, **validators** (parameters,
   datum, redeemer, and the rules they enforce), **transactions** (inputs,
   outputs, mint), and the **invariants** the protocol must keep.
@@ -26,5 +26,3 @@ against: if the code and the spec disagree, one of them is wrong.
 - [`bet.md`](bet.md): a two-party wager that reads a question's final result.
 - [`authority.md`](authority.md): `read_final` for any contract, and the
   authority credential that vouches for one result.
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
