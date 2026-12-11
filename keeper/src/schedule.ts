@@ -33,8 +33,12 @@ export function cancelByFor(now: number, eventTime: number, beforeMs = 60 * MINU
   return Math.min(eventTime, Math.max(now, eventTime - beforeMs));
 }
 
-/** The replay bot keeps one question open about every hour. */
-export const REPLAY_EVERY_MS = 60 * MINUTE;
+/**
+ * The replay bot asks a new demo question this often. A wrong answer can be
+ * challenged for ten minutes, so a new one every seven keeps at least one
+ * open at all times, even when a round runs a little late.
+ */
+export const REPLAY_EVERY_MS = 7 * MINUTE;
 
 export function replayDue(now: number, latestReplayEvent: number | undefined, leadMs: number, everyMs = REPLAY_EVERY_MS): boolean {
   if (latestReplayEvent === undefined) return true;
@@ -52,4 +56,13 @@ export const answerable = (now: number, eventTime: number, answerBy: number) => 
 export function recycleAmount(balance: bigint, keep: bigint, minimum: bigint): bigint {
   const spare = balance - keep;
   return spare >= minimum ? spare : 0n;
+}
+
+/**
+ * An offer the second bot wallet may take: bets open at the question's cancel
+ * time, a slot later at the earliest, and an offer can only be taken before the
+ * event, with `leadMs` to spare for the transaction to land.
+ */
+export function matchable(now: number, q: { cancelBy: number; eventTime: number }, takerBy: number, leadMs = 60_000, slotMs = 25_000): boolean {
+  return now >= q.cancelBy + slotMs && now + leadMs <= Math.min(q.eventTime, takerBy);
 }

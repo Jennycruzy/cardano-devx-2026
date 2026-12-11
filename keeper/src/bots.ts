@@ -2,7 +2,7 @@
 // public builders anyone else uses, from their own wallets.
 
 import { output } from "../../off-chain/src/node.ts";
-import { offer } from "../../off-chain/src/bet.ts";
+import { findBets, offer, take } from "../../off-chain/src/bet.ts";
 import { nowOf, slotStart } from "../../off-chain/src/context.ts";
 import { answer, ask, cancelAsk, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
 import { isTransient } from "./loop.ts";
@@ -16,7 +16,7 @@ import {
   wrongVerdict,
   type Kind,
 } from "./questions.ts";
-import { answerable, batchDue, batchTimes, cancelByFor, MINUTE, recycleAmount, replayDue } from "./schedule.ts";
+import { answerable, batchDue, batchTimes, cancelByFor, matchable, MINUTE, recycleAmount, replayDue } from "./schedule.ts";
 import type { Runtime, Wallet } from "./runtime.ts";
 import type { Sources } from "./sources.ts";
 
@@ -148,8 +148,8 @@ export async function answerBotRound(rt: Runtime, sources: Sources, log: Log): P
 
 /**
  * The replay bot: on its own demo questions, and only there, it posts a
- * deliberately wrong answer for visitors to challenge. It keeps one such
- * question open about every hour.
+ * deliberately wrong answer for visitors to challenge. A new one is asked
+ * every few minutes, so one is always open to challenge.
  */
 export async function replayBotRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
   const who = rt.wallets.replay;
@@ -191,6 +191,40 @@ export async function replayBotRound(rt: Runtime, sources: Sources, log: Log): P
   return { transient };
 }
 
+
+/**
+ * The match bot: the answer bot's wallet takes the other side of the offers
+ * the question bot's wallet makes, so each question has a matched bet from two
+ * different wallets before its event.
+ */
+export async function matchBotRound(rt: Runtime, log: Log): Promise<{ transient: boolean }> {
+  const taker = rt.wallets.answerer;
+  const maker = rt.wallets.asker;
+  if (!taker || !maker || taker.address === maker.address) return { transient: false };
+  let transient = false;
+  try {
+    const now = await nowOf(rt.ctx);
+    const makerAddress = await payerAddress(rt.ctx, maker.wallet);
+    const questions = new Map((await listQuestions(rt.ctx)).map((q) => [q.id, q] as const));
+    for (const bet of await findBets(rt.ctx, rt.market)) {
+      const d = bet.datum;
+      if (d.kind !== "offer" || d.maker !== makerAddress) continue;
+      const q = questions.get(d.questionId);
+      if (q === undefined || q.datum.state.kind !== "open" || !matchable(now, q.datum.question, d.takerBy)) continue;
+      try {
+        const { built } = await take(rt.ctx, rt.market, taker.wallet, bet, { now });
+        await rt.send(taker, `bet-take ${q.id}`, built);
+      } catch (error) {
+        log(`match bot: ${q.id}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+        transient ||= isTransient(error);
+      }
+    }
+  } catch (error) {
+    log(`match bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    return { transient: isTransient(error) };
+  }
+  return { transient };
+}
 
 /** The answer bot's wallet sends its earnings back to the question bot's wallet. */
 export async function recycleRound(rt: Runtime, log: Log): Promise<{ transient: boolean }> {

@@ -2,7 +2,7 @@
 
 import { readConfig } from "./config.ts";
 import { keeperRound } from "./keeper.ts";
-import { answerBotRound, questionBotRound, recycleRound, replayBotRound } from "./bots.ts";
+import { answerBotRound, matchBotRound, questionBotRound, recycleRound, replayBotRound } from "./bots.ts";
 import { runForever } from "./loop.ts";
 import { connect } from "./runtime.ts";
 import { liveSources } from "./sources.ts";
@@ -18,15 +18,17 @@ let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => { stopping = true; });
 
 const round = async () => {
+  const kept = await keeperRound(rt, log);
   const results = [
-    await keeperRound(rt, log),
+    kept,
     await questionBotRound(rt, sources, log),
+    await matchBotRound(rt, log),
     await answerBotRound(rt, sources, log),
     await replayBotRound(rt, sources, log),
     await recycleRound(rt, log),
   ];
   if (config.once) stopping = true;
-  return { transient: results.some((r) => r.transient) };
+  return { transient: results.some((r) => r.transient), ...(kept.wakeInMs !== undefined && { wakeInMs: kept.wakeInMs }) };
 };
 
 await runForever(round, config.tickMs, { stop: () => stopping, log });

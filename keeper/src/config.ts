@@ -16,7 +16,7 @@
 //   KEEP_ADA           what the answer bot's wallet keeps; earnings above it go to the question bot (default 1000)
 //   ASK_EVERY_MIN       minutes between batches of questions (default 120)
 //   ASK_LEADS_MIN       how far ahead each question of a batch is due (default 30,60,90)
-//   REPLAY_EVERY_MIN    minutes between demo questions (default 60)
+//   REPLAY_EVERY_MIN    minutes between demo questions (default 7)
 //   REPLAY_LEAD_MIN     how far ahead a demo question is due (default 11)
 
 import { DEFAULT_PLAN, type AskPlan } from "./schedule.ts";
@@ -78,7 +78,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
       everyMs: number(env.ASK_EVERY_MIN, DEFAULT_PLAN.everyMs / 60_000, "ASK_EVERY_MIN") * 60_000,
       leadsMin: leads.length > 0 ? leads : DEFAULT_PLAN.leadsMin,
     },
-    replayEveryMs: number(env.REPLAY_EVERY_MIN, 60, "REPLAY_EVERY_MIN") * 60_000,
+    replayEveryMs: number(env.REPLAY_EVERY_MIN, 7, "REPLAY_EVERY_MIN") * 60_000,
     replayLeadMs: number(env.REPLAY_LEAD_MIN, 11, "REPLAY_LEAD_MIN") * 60_000,
   };
 }

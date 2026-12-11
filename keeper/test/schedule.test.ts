@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerable, batchDue, batchTimes, cancelByFor, DEFAULT_PLAN, MINUTE, recycleAmount, replayDue } from "../src/schedule.ts";
+import { answerable, batchDue, batchTimes, cancelByFor, DEFAULT_PLAN, matchable, MINUTE, REPLAY_EVERY_MS, recycleAmount, replayDue } from "../src/schedule.ts";
 
 const T = Date.UTC(2026, 11, 12, 10, 0, 0);
 
@@ -41,12 +41,40 @@ describe("bets opening", () => {
 });
 
 describe("the replay question", () => {
-  it("is asked when there is none, then about every hour", () => {
+  it("is asked when there is none, then every seven minutes", () => {
     const lead = 11 * MINUTE;
     expect(replayDue(T, undefined, lead)).toBe(true);
     const event = T + lead;
-    expect(replayDue(T + 59 * MINUTE, event, lead)).toBe(false);
-    expect(replayDue(T + 60 * MINUTE, event, lead)).toBe(true);
+    expect(replayDue(T + 6 * MINUTE, event, lead)).toBe(false);
+    expect(replayDue(T + 7 * MINUTE, event, lead)).toBe(true);
+  });
+
+  it("always leaves a wrong answer open to challenge", () => {
+    // the answer lands up to two minutes after its event; the window is ten minutes
+    const lead = 11 * MINUTE;
+    const window = 10 * MINUTE;
+    const events: number[] = [];
+    for (let at = T; at < T + 3 * 60 * MINUTE; at += MINUTE) {
+      if (replayDue(at, events.at(-1), lead)) events.push(at + lead);
+    }
+    for (let at = events[3]! + 2 * MINUTE; at < events.at(-4)!; at += MINUTE) {
+      const open = events.filter((e) => at >= e + 2 * MINUTE && at < e + window);
+      expect(open.length).toBeGreaterThan(0);
+    }
+    expect(REPLAY_EVERY_MS).toBe(7 * MINUTE);
+  });
+});
+
+describe("matching the question bot's offers", () => {
+  const q = { cancelBy: T, eventTime: T + 30 * MINUTE };
+  it("waits for the bets to open", () => {
+    expect(matchable(T + 10_000, q, T + 30 * MINUTE)).toBe(false);
+    expect(matchable(T + 30_000, q, T + 30 * MINUTE)).toBe(true);
+  });
+  it("stops a minute before the event or the offer's last time", () => {
+    expect(matchable(T + 29 * MINUTE, q, T + 30 * MINUTE)).toBe(true);
+    expect(matchable(T + 29 * MINUTE + 1, q, T + 30 * MINUTE)).toBe(false);
+    expect(matchable(T + 10 * MINUTE, q, T + 10 * MINUTE + 30_000)).toBe(false);
   });
 });
 
