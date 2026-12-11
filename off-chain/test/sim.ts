@@ -29,8 +29,8 @@ export class SimChain implements IFetcher, ISubmitter {
   private readonly applied = new Set<string>();
   private readonly pending = new Map<string, BuiltTx>();
   private funded = 0;
-  /** The mints and burns of each unit, oldest first, as an indexer's asset history lists them. */
-  private readonly history = new Map<string, { tx_hash: string; action: "minted" | "burned"; amount: string }[]>();
+  /** The mints and burns of each unit, oldest first, in the shape Yaci Store's asset history lists them. */
+  private readonly history = new Map<string, { tx_hash: string; mint_type: "MINT" | "BURN"; quantity: number }[]>();
   /** When set, history lookups fail (as an indexer outage would). */
   historyDown = false;
   readonly log: { txHash: string; step: string; size: number; fee: bigint; mem: bigint; steps: bigint }[] = [];
@@ -144,7 +144,7 @@ export class SimChain implements IFetcher, ISubmitter {
     for (const [unit, change] of net) {
       if (change === 0n) continue;
       const list = this.history.get(unit) ?? [];
-      list.push({ tx_hash: hash, action: change > 0n ? "minted" : "burned", amount: (change < 0n ? -change : change).toString() });
+      list.push({ tx_hash: hash, mint_type: change > 0n ? "MINT" : "BURN", quantity: Number(change) });
       this.history.set(unit, list);
     }
     this.applied.add(hash);

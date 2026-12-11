@@ -110,19 +110,15 @@ export async function findPoll(ctx: ProtocolContext, id: string): Promise<Poll |
  */
 export async function pollBurnConfirmed(ctx: ProtocolContext, id: string): Promise<boolean> {
   const unit = ctx.scripts.proposal.hash + id;
-  const ask = async (path: string): Promise<unknown> => {
-    try {
-      return await ctx.fetcher.get(path);
-    } catch (e) {
-      return { error: String(e) };
-    }
-  };
-  const history = await ask(`assets/${unit}/history?count=100`);
-  console.error("DIAG history", JSON.stringify(history).slice(0, 600));
-  const info = await ask(`assets/${unit}`);
-  console.error("DIAG info", JSON.stringify(info).slice(0, 600));
-  if (Array.isArray(history) && history.some((h: { action?: string }) => h.action === "burned")) return true;
-  return false;
+  try {
+    const history = (await ctx.fetcher.get(`assets/${unit}/history?count=100`)) as
+      | { mint_type?: string; quantity?: number | string }[]
+      | undefined;
+    // a poll token is minted once, so any burn in its history is its end
+    return Array.isArray(history) && history.some((h) => h.mint_type === "BURN" || Number(h.quantity) < 0);
+  } catch {
+    return false;
+  }
 }
 
 /** The votes cast in poll `id` that have not been tallied yet: outputs holding a vote NFT with a readable datum. */
