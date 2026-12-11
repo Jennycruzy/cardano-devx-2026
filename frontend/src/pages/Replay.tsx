@@ -13,6 +13,7 @@ import { courtWinnings } from "../lib/reward";
 import { findExactPayout, type Payout } from "../chain/payout";
 import { questionUnit } from "@off/questions";
 import { deadlineOf, phaseOf } from "../lib/phase";
+import { isRealSource } from "../lib/testRuns";
 
 export default function Replay() {
   return (
@@ -43,7 +44,11 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
   const rank = (q: QuestionUtxo) => (phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime) === "challengeable" ? 1 : 0);
   const at = (q: QuestionUtxo) => ("at" in q.datum.state ? q.datum.state.at : 0);
   fakes.sort((a, b) => rank(b) - rank(a) || at(b) - at(a));
-  const past = snapshot.questions.filter((q) => q.datum.state.kind === "final" && (q.datum.state as { how: string }).how === "court");
+  // past runs: settled by the court, about a real source, one per question text
+  const seen = new Set<string>();
+  const past = snapshot.questions
+    .filter((q) => q.datum.state.kind === "final" && (q.datum.state as { how: string }).how === "court" && isRealSource(q.datum.question.text))
+    .filter((q) => (seen.has(q.datum.question.text) ? false : (seen.add(q.datum.question.text), true)));
 
   if (!bot) {
     return (
