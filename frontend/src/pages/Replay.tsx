@@ -1,0 +1,159 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import type { QuestionUtxo } from "@off/questions";
+import { useChain, useWallet } from "../app/state";
+import { getTestFunds, lockCourtStake } from "../app/actions";
+import { pollOf, type Snapshot } from "../chain/snapshot";
+import type { Protocol } from "../chain/protocol";
+import { Gate } from "../components/Data";
+import { QuestionActions } from "../components/QuestionActions";
+import { Act, Chip, Empty, Ring, TxLink, useToast } from "../components/ui";
+import { ada, short } from "../lib/format";
+import { deadlineOf, phaseOf } from "../lib/phase";
+
+export default function Replay() {
+  return (
+    <>
+      <h1>Replay a faked result</h1>
+      <p className="muted" style={{ maxWidth: "46em" }}>
+        On the left, a live question where a labelled demo bot has posted a wrong answer on purpose. You challenge it, vote for what the source really shows, and watch the court reverse it and the bot's bond change hands. On the right, a simulation of what happens when one key decides.
+      </p>
+      <div className="split" style={{ marginTop: 24 }}>
+        <Gate>{({ protocol, snapshot, now }) => <Live protocol={protocol} snapshot={snapshot} now={now} />}</Gate>
+        <Simulation />
+      </div>
+    </>
+  );
+}
+
+function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snapshot; now: number }) {
+  const bot = protocol.deployment.demo?.botAddress;
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const fakes = bot
+    ? snapshot.questions.filter((q) => {
+        const s = q.datum.state;
+        return (s.kind === "answered" || s.kind === "disputed") && s.answerer === bot;
+      })
+    : [];
+  const past = snapshot.questions.filter((q) => q.datum.state.kind === "final" && (q.datum.state as { how: string }).how === "court");
+
+  if (!bot) {
+    return (
+      <div className="stack">
+        <Empty title="No demo bot in this deployment"><p className="muted">The deployment record does not name the demo bot, so there is no wrong answer to challenge here.</p></Empty>
+        <Past past={past} />
+      </div>
+    );
+  }
+  const q: QuestionUtxo | undefined = fakes.find((f) => f.id === picked) ?? fakes[0];
+  return (
+    <div className="stack">
+      <div className="panel">
+        <div className="row spread"><h2 style={{ margin: 0 }}>Live question</h2><Chip kind="warn">Demo bot, labelled</Chip></div>
+        {!q ? (
+          <p className="muted" style={{ marginTop: 12 }}>The bot has no wrong answer waiting right now. A new one is posted regularly, so check back soon{past.length > 0 ? ", or open a past run below" : ""}.</p>
+        ) : (
+          <Run q={q} others={fakes} pick={setPicked} snapshot={snapshot} protocol={protocol} now={now} />
+        )}
+      </div>
+      {q && <QuestionActions q={q} poll={pollOf(snapshot, q)} snapshot={snapshot} protocol={protocol} now={now} />}
+      <Past past={past} />
+    </div>
+  );
+}
+
+function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; others: QuestionUtxo[]; pick: (id: string) => void; snapshot: Snapshot; protocol: Protocol; now: number }) {
+  const w = useWallet();
+  const say = useToast();
+  const { datum } = q;
+  const s = datum.state;
+  const poll = pollOf(snapshot, q);
+  const phase = phaseOf(datum, poll, now);
+  const dl = deadlineOf(datum, poll, phase);
+  const funded = (w.balances?.lovelace ?? 0n) > 0n;
+  const staked = (w.balances?.court ?? 0n) > 0n;
+  const challenged = s.kind === "disputed";
+  const steps: { title: string; done: boolean; body: React.ReactNode }[] = [
+    {
+      title: "Get a wallet, test ADA and court stake",
+      done: !!w.signer && funded && staked,
+      body: !w.signer ? <Act onClick={async () => { await w.startBurner(); }}>Make a test wallet</Act>
+        : !funded || !staked ? <Act onClick={async () => { const r = await getTestFunds(protocol, w.signer!.address); w.note("Test ADA and court stake", r.txHash); await w.refreshBalances(); say(<>Funded. <TxLink hash={r.txHash} /></>); }}>Get test ADA and court stake</Act>
+        : <span className="small muted">Done. Locking the stake is one click in the court panel below.</span>,
+    },
+    { title: "Look at the claim", done: challenged, body: <span className="small">The bot says <b>{"answer" in s ? s.answer.toUpperCase() : ""}</b>. Open the source and check the claim yourself: <i>{datum.question.source}</i>.</span> },
+    { title: "Challenge it", done: challenged, body: <span className="small muted">Your bond matches the bot's {ada(datum.terms.bond)}.</span> },
+    { title: "Vote for what the source shows", done: phase === "court-endable" || phase === "court-tally" || phase === "court-closable", body: <span className="small muted">Your locked court stake is your vote's weight.</span> },
+    { title: "The court settles it", done: false, body: <span className="small muted">Anyone can run the closing steps. Whoever is right takes both bonds.</span> },
+  ];
+  const at = steps.findIndex((x) => !x.done);
+  return (
+    <>
+      <p style={{ margin: "14px 0 6px", fontWeight: 700 }}>{datum.question.text}</p>
+      <div className="row" style={{ marginBottom: 14 }}>
+        <Link to={`/app/q/${q.id}`}>Open full page</Link>
+        {"evidenceUrl" in s && s.evidenceUrl && <a href={s.evidenceUrl} target="_blank" rel="noreferrer">Bot's evidence</a>}
+        {dl && <span className="row"><Ring remaining={dl.at - now} total={dl.total} /><span className="small muted">{dl.label}</span></span>}
+      </div>
+      <ol className="timeline">
+        {steps.map((st, i) => (
+          <li key={st.title} className={st.done ? "done" : i === at ? "now" : ""}>
+            <span className="dot" /><b>{st.title}</b>{i === at && st.body}
+          </li>
+        ))}
+      </ol>
+      {w.signer && staked && <Act kind="ghost" small onClick={async () => { await lockCourtStake({ p: protocol, signer: w.signer!, run: w.run }); say("Court stake locked."); }}>Lock court stake</Act>}
+      {others.length > 1 && (
+        <p className="small muted" style={{ marginTop: 14 }}>
+          {others.length} wrong answers are waiting. {others.map((o) => <button key={o.id} className="btn ghost small" style={{ marginRight: 6 }} onClick={() => pick(o.id)}>{short(o.id, 4)}</button>)}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Past({ past }: { past: QuestionUtxo[] }) {
+  if (past.length === 0) return null;
+  return (
+    <div className="panel">
+      <h3>Past runs the court settled</h3>
+      <p className="small muted">Every step has its transaction link.</p>
+      <ul style={{ paddingLeft: 18, margin: 0 }}>
+        {past.map((p) => (
+          <li key={p.id} style={{ marginBottom: 6 }}><Link to={`/app/q/${p.id}`}>{p.datum.question.text}</Link> <Chip kind={p.datum.state.kind === "final" && p.datum.state.answer === "yes" ? "live" : "bad"}>{p.datum.state.kind === "final" ? p.datum.state.answer.toUpperCase() : ""}</Chip></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ simulation
+
+/** A picture of the one-key path. It touches no chain and uses no numbers. */
+function Simulation() {
+  const [step, setStep] = useState(0);
+  const labels = ["One key holds the answer", "The key publishes a faked result", "Money moves at once", "Nobody could challenge it"];
+  return (
+    <div className="sim" aria-label="Simulation of a one-key result">
+      <span className="tag">SIMULATION</span>
+      <h2 style={{ fontSize: "1.3rem" }}>The one-key path</h2>
+      <p className="small muted">How a market behaves when one key publishes the result. Nothing here touches the chain.</p>
+      <div className="flow" aria-live="polite">
+        <span className={`node${step >= 0 ? " on" : ""}`}>Key</span><span className="arrow">→</span>
+        <span className={`node${step >= 1 ? " on" : ""}`}>Result: YES (faked)</span><span className="arrow">→</span>
+        <span className={`node${step >= 2 ? " on" : ""}`}>Pays the YES side</span>
+      </div>
+      <div className="bar bad" aria-hidden="true"><i style={{ width: `${Math.min(step, 2) * 50}%` }} /></div>
+      <p style={{ margin: "14px 0", fontWeight: 700, minHeight: "1.5em" }}>{labels[Math.min(step, 3)]}</p>
+      <div className="row">
+        <button className="btn dark small" disabled={step >= 3} onClick={() => setStep((s) => s + 1)}>{step === 0 ? "Publish with the one key" : "Next"}</button>
+        <button className="btn ghost small" disabled={step === 0} onClick={() => setStep(0)}>Reset</button>
+      </div>
+      <hr style={{ border: 0, borderTop: "1px dashed #cfa300", margin: "20px 0" }} />
+      <p className="small muted" style={{ margin: 0 }}>
+        With a challenge window and a court, the same fake would sit open for anyone to dispute, and the faker's bond would go to the challenger. That is what the live question on the left does, with real test transactions.
+      </p>
+    </div>
+  );
+}

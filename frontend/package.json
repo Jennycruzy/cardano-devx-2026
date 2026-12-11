@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "prebuild": "npm --prefix ../off-chain run bundle-blueprint",
     "predev": "npm --prefix ../off-chain run bundle-blueprint",
@@ -16,10 +18,16 @@
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
+    "assert": "^2.1.0",
     "buffer": "^6.0.3",
+    "events": "^3.3.0",
+    "pbkdf2": "^3.1.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^6.28.0",
+    "stream-browserify": "^3.0.0",
+    "string_decoder": "^1.4.0",
+    "util": "^0.12.5"
   },
   "devDependencies": {
     "@testing-library/react": "^16.0.0",

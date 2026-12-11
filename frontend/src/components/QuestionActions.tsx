@@ -1,0 +1,202 @@
+import { useEffect, useState } from "react";
+import type { QuestionUtxo } from "@off/questions";
+import type { Poll, Position } from "@off/dao";
+import { findPositions } from "@off/dao";
+import type { Verdict } from "@off/data";
+import type { BetUtxo } from "@off/bet";
+import { MIN_STAKE } from "@off/bet";
+
+import { useWallet } from "../app/state";
+import * as act from "../app/actions";
+import type { Protocol } from "../chain/protocol";
+import type { Snapshot } from "../chain/snapshot";
+import { offersOn } from "../chain/snapshot";
+import { actionsFor, phaseOf, type ActionId } from "../lib/phase";
+import { ada, parseAda, short } from "../lib/format";
+import { Act, Chip, TxLink, useToast } from "./ui";
+
+/** Everything a person can do on one question, as the question's state allows. */
+export function QuestionActions({ q, poll, snapshot, protocol, now }: {
+  q: QuestionUtxo; poll: Poll | undefined; snapshot: Snapshot; protocol: Protocol; now: number;
+}) {
+  const w = useWallet();
+  const say = useToast();
+  const [stake, setStake] = useState("5");
+  const [evidence, setEvidence] = useState("");
+  const [verdict, setVerdict] = useState<Verdict>("yes");
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [voted, setVoted] = useState(false);
+  const signer = w.signer;
+  const env = signer ? { p: protocol, signer, run: w.run } : null;
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      if (!signer) return setPositions([]);
+      const p = await findPositions(protocol.ctx, signer.keyHash).catch(() => []);
+      if (live) setPositions(p);
+    })();
+    return () => { live = false; };
+  }, [signer, protocol, w.txLog.length]);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      if (!signer || !poll) return setVoted(false);
+      const v = await act.hasVoted(protocol, poll, signer.keyHash).catch(() => false);
+      if (live) setVoted(v);
+    })();
+    return () => { live = false; };
+  }, [signer, poll, protocol, w.txLog.length]);
+
+  const { datum } = q;
+  const phase = phaseOf(datum, poll, now);
+  const offers = offersOn(snapshot, q.id, now);
+  const takeable = offers.filter((o) => o.datum.maker !== signer?.address);
+  const state = datum.state;
+  const list = actionsFor({
+    phase,
+    signer: signer !== null && (w.balances?.lovelace ?? 0n) > 0n || signer?.kind === "cip30",
+    isRequester: signer?.address === datum.question.requester,
+    isAnswerer: state.kind === "answered" && signer?.address === state.answerer,
+    takeable: takeable.length,
+    positions: positions.length,
+    voted,
+    now,
+    cancelBy: datum.question.cancelBy,
+    answerBy: datum.question.answerBy,
+  }, poll);
+  const has = (id: ActionId) => list.find((a) => a.id === id);
+  const why = (id: ActionId) => has(id)?.why;
+
+  const cap = (datum.terms.bond * BigInt(datum.terms.maxBetPerBondBps)) / 10_000n;
+  const stakeL = parseAda(stake);
+  const stakeErr =
+    stakeL === undefined ? "Enter an amount like 5 or 2.5."
+    : stakeL < MIN_STAKE ? `The least is ${ada(MIN_STAKE)}.`
+    : stakeL > cap ? `The most on this question is ${ada(cap)}.`
+    : null;
+
+  const need = signer === null;
+  const lockStake = positions.length < 2 && (w.balances?.court ?? 0n) > 0n;
+  const toast = (label: string) => (hash: string) => say(<>{label} <TxLink hash={hash} /></>);
+
+  const bet = (side: "yes" | "no") => async () => {
+    if (!env) return;
+    toast(`Offer placed for ${side.toUpperCase()}.`)(await act.placeBet(env, { questionId: q.id, side, stake: stakeL!, takerBy: datum.question.answerBy }));
+  };
+
+  return (
+    <div className="stack">
+      {need && <div className="note">Make a test wallet to bet. <a href="/app/start">Start here</a>.</div>}
+
+      {has("bet-yes") && (
+        <div className="panel">
+          <h3>Back a side</h3>
+          <div className="field">
+            <label htmlFor="stake">Your stake (ADA)</label>
+            <input id="stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} />
+            {stakeErr ? <div className="err">{stakeErr}</div> : <div className="hint">Someone matches it. The winner takes both stakes less a {datum.terms.feeBps / 100}% fee on the reward.</div>}
+          </div>
+          <div className="row">
+            <Act kind="yes" disabled={!has("bet-yes")!.enabled || stakeErr !== null} title={why("bet-yes")} onClick={bet("yes")}>Bet YES</Act>
+            <Act kind="no" disabled={!has("bet-no")!.enabled || stakeErr !== null} title={why("bet-no")} onClick={bet("no")}>Bet NO</Act>
+          </div>
+          {why("bet-yes") && <p className="small muted" style={{ marginTop: 10 }}>{why("bet-yes")}</p>}
+        </div>
+      )}
+
+      {phase !== "final" && (
+        <div className="panel">
+          <h3>Open offers</h3>
+          {offers.length === 0 ? <p className="muted small">None yet. Place the first one above.</p> : (
+            <table>
+              <thead><tr><th>Side</th><th>Stake</th><th /></tr></thead>
+              <tbody>
+                {offers.map((o) => {
+                  const mine = o.datum.maker === signer?.address;
+                  const other = o.datum.side === "yes" ? "NO" : "YES";
+                  return (
+                    <tr key={o.utxo.input.txHash + o.utxo.input.outputIndex}>
+                      <td><Chip kind={o.datum.side === "yes" ? "live" : "bad"}>{o.datum.side.toUpperCase()}</Chip> <span className="small muted">{short(o.datum.maker, 6)}</span></td>
+                      <td>{ada(o.datum.stake)}</td>
+                      <td style={{ textAlign: "right" }}>
+                        {mine ? (
+                          <Act small kind="ghost" onClick={async () => env && toast("Offer cancelled.")(await act.cancelOffer(env, o as BetUtxo))}>Cancel</Act>
+                        ) : (
+                          <Act small disabled={!has("take")?.enabled} title={why("take")} onClick={async () => env && toast(`You took ${other}.`)(await act.takeBet(env, o as BetUtxo))}>Take {other}</Act>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          {why("take") && offers.length > 0 && <p className="small muted" style={{ marginTop: 8 }}>{why("take")}</p>}
+        </div>
+      )}
+
+      {has("answer") && (
+        <div className="panel">
+          <h3>Answer this question</h3>
+          <p className="small muted">You lock a bond of {ada(datum.terms.bond)}. You get it back with the reward if nobody proves you wrong. If a court rules against you, the bond goes to the challenger.</p>
+          <div className="row" role="radiogroup" aria-label="Your answer" style={{ marginBottom: 12 }}>
+            {(["yes", "no", "void"] as Verdict[]).map((v) => (
+              <button key={v} role="radio" aria-checked={verdict === v} className={`btn small ${verdict === v ? "dark" : "ghost"}`} onClick={() => setVerdict(v)}>{v.toUpperCase()}</button>
+            ))}
+          </div>
+          <div className="field">
+            <label htmlFor="ev">Evidence link</label>
+            <input id="ev" value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="https://..." />
+          </div>
+          <Act disabled={!has("answer")!.enabled || !/^https?:\/\//.test(evidence)} title={why("answer")} onClick={async () => env && toast(`Answered ${verdict.toUpperCase()}.`)(await act.answerQuestion(env, q.id, verdict, evidence))}>Answer and post the bond</Act>
+        </div>
+      )}
+
+      {(has("challenge") || has("vote") || lockStake) && (
+        <div className="panel">
+          <h3>Court</h3>
+          {lockStake && env && (
+            <div className="field">
+              <p className="small muted">You hold court stake but have not locked it. Challenging and voting each need a locked position.</p>
+              <Act kind="ghost" onClick={async () => { await act.lockCourtStake(env); say("Court stake locked."); }}>Lock court stake</Act>
+            </div>
+          )}
+          {has("challenge") && (
+            <div className="field">
+              <p className="small muted">Challenging adds a bond of {ada(datum.terms.bond)} next to the answerer's. The court votes. The side that is right takes both bonds.</p>
+              <Act kind="no" disabled={!has("challenge")!.enabled || positions.length === 0} title={why("challenge") ?? (positions.length === 0 ? "You need locked court stake first." : undefined)} onClick={async () => { if (env) { await act.challengeAnswer(env, q.id); say("Challenged. The court is open for votes."); } }}>Challenge this answer</Act>
+            </div>
+          )}
+          {has("vote") && poll && (
+            <div className="field">
+              <p className="small muted">{voted ? "Your vote is in." : "Vote for what the named source shows. Your stake is locked until voting ends."}</p>
+              <div className="row">
+                {(["yes", "no", "void"] as Verdict[]).map((v) => (
+                  <Act key={v} small kind={v === "yes" ? "yes" : v === "no" ? "no" : "ghost"} disabled={!has("vote")!.enabled || positions.length === 0} title={why("vote")} onClick={async () => { if (env) { await act.castVote(env, poll, v); say(`Voted ${v.toUpperCase()}.`); } }}>Vote {v.toUpperCase()}</Act>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {has("next") && (
+        <div className="panel">
+          <h3>Next step</h3>
+          <p className="small muted">Anyone can run this step; it moves the question on and pays whoever is owed.</p>
+          <Act kind="dark" disabled={!has("next")!.enabled} title={why("next")} onClick={async () => { if (env) toast("Done.")(await act.runNextStep(env, q, poll)); }}>{has("next")!.label}</Act>
+        </div>
+      )}
+
+      {has("cancel-ask") && (
+        <div className="panel">
+          <h3>Your question</h3>
+          <Act kind="ghost" disabled={!has("cancel-ask")!.enabled} title={why("cancel-ask")} onClick={async () => { if (env) toast("Question taken back.")(await act.cancelQuestion(env, q.id)); }}>{has("cancel-ask")!.label}</Act>
+          {why("cancel-ask") && <p className="small muted" style={{ marginTop: 8 }}>{why("cancel-ask")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+

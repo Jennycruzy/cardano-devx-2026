@@ -1,0 +1,19 @@
+# Frontend component: the bet app (Vite + React + MeshJS, runs in the browser)
+# Part of standing-answer
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Serve the app with live reload.
+dev: _install
+    @npm run --silent dev
+
+# Type-check and build the static site into dist/.
+build: _install
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+clean:
+    @rm -rf node_modules dist

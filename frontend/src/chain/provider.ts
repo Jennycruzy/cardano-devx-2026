@@ -1,7 +1,7 @@
 import { BlockfrostProvider, KoiosProvider } from "@meshsdk/core";
 import type { Provider } from "@off/context";
 
-import { BLOCKFROST_KEY, KOIOS_URL } from "../config";
+import { BLOCKFROST_KEY, KOIOS_TOKEN, KOIOS_URL } from "../config";
 
 /** A transaction that touched an asset, oldest first. */
 export type AssetTx = { hash: string; time: number };
@@ -45,5 +45,5 @@ class Blockfrost extends BlockfrostProvider {
 
 export function makeProvider(): ChainProvider {
   if (BLOCKFROST_KEY) return new Blockfrost(BLOCKFROST_KEY) as unknown as ChainProvider;
-  return new Koios(KOIOS_URL) as unknown as ChainProvider;
+  return new Koios(KOIOS_URL as never, KOIOS_TOKEN as never) as unknown as ChainProvider;
 }

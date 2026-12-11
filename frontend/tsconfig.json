@@ -19,5 +19,5 @@
       "@contracts-library/meshjs": ["node_modules/@contracts-library/meshjs"]
     }
   },
-  "include": ["src", "api", "vite.config.ts"]
+  "include": ["src", "api", "tests", "vite.config.ts"]
 }

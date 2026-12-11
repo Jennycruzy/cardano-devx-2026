@@ -65,6 +65,10 @@ export type ActionContext = {
   /** the wallet holds court stake positions: one to challenge, one to vote */
   positions: number;
   voted: boolean;
+  now: number;
+  /** bets can be taken from here: the question can no longer be taken back */
+  cancelBy: number;
+  answerBy: number;
 };
 
 /** The label of the "run next step" button for a phase, or null when there is nothing to run. */
@@ -93,13 +97,14 @@ export function actionsFor(c: ActionContext, poll?: Poll): ActionView[] {
   const noWallet = need(c.signer, "Create or connect a wallet first.");
 
   if (betsOpen && c.phase !== "closable" && !c.phase.startsWith("court-")) {
+    const early = need(c.now >= c.cancelBy, "Bets open once the question can no longer be taken back.");
     out.push({ id: "bet-yes", label: "Bet YES", enabled: c.signer, why: noWallet });
     out.push({ id: "bet-no", label: "Bet NO", enabled: c.signer, why: noWallet });
     out.push({
       id: "take",
       label: "Take an offer",
-      enabled: c.signer && c.takeable > 0,
-      why: noWallet ?? need(c.takeable > 0, "No open offers to take yet."),
+      enabled: c.signer && c.takeable > 0 && c.now >= c.cancelBy,
+      why: noWallet ?? early ?? need(c.takeable > 0, "No open offers to take yet."),
     });
   }
   if (c.phase === "answerable") {
@@ -123,8 +128,63 @@ export function actionsFor(c: ActionContext, poll?: Poll): ActionView[] {
   }
   const label = nextStepLabel(c.phase, poll);
   if (label !== null) out.push({ id: "next", label, enabled: c.signer, why: noWallet });
-  if ((c.phase === "waiting" || c.phase === "lapsed" || c.phase === "answerable") && c.isRequester) {
-    out.push({ id: "cancel-ask", label: "Take the question back", enabled: c.signer });
+  const unanswered = c.phase === "waiting" || c.phase === "lapsed" || c.phase === "answerable";
+  if (unanswered && c.isRequester) {
+    const ok = c.now < c.cancelBy || c.now > c.answerBy;
+    out.push({
+      id: "cancel-ask",
+      label: "Take the question back",
+      enabled: c.signer && ok,
+      why: noWallet ?? need(ok, "It can be taken back only before bets open, or after the last moment to answer."),
+    });
   }
   return out;
+}
+
+export const PHASE_LABEL: Record<Phase, string> = {
+  waiting: "Waiting for the event",
+  answerable: "Needs an answer",
+  lapsed: "Not answered in time",
+  challengeable: "Open to challenge",
+  closable: "Ready to pay out",
+  "court-draft": "Court is reading it",
+  "court-voting": "Court is voting",
+  "court-endable": "Vote is over",
+  "court-tally": "Counting votes",
+  "court-closable": "Court is ready to settle",
+  final: "Settled",
+};
+
+/** The clock a card or page counts down, with the span it started from. */
+export function deadlineOf(
+  datum: AnswerDatum,
+  poll: Poll | undefined,
+  phase: Phase,
+): { label: string; at: number; total: number } | null {
+  const { state, question, terms } = datum;
+  switch (phase) {
+    case "waiting":
+      return { label: "event time", at: question.eventTime, total: Math.max(question.eventTime - question.cancelBy, 3_600_000) };
+    case "answerable":
+      return { label: "last moment to answer", at: question.answerBy, total: Math.max(question.answerBy - question.eventTime, 1) };
+    case "challengeable":
+      return state.kind === "answered" ? { label: "challenge window", at: state.at + terms.answerWindow, total: terms.answerWindow } : null;
+    case "court-draft": {
+      if (!poll) return null;
+      const { draftEnd } = phases(poll.datum);
+      return { label: "court reads it", at: draftEnd, total: poll.datum.timingConfig.draftLength };
+    }
+    case "court-voting": {
+      if (!poll) return null;
+      const { votingEnd } = phases(poll.datum);
+      return { label: "voting", at: votingEnd, total: poll.datum.timingConfig.votingLength };
+    }
+    case "court-tally": {
+      if (!poll) return null;
+      const { tallyEnd } = phases(poll.datum);
+      return { label: "count", at: tallyEnd, total: poll.datum.timingConfig.tallyLength };
+    }
+    default:
+      return null;
+  }
 }

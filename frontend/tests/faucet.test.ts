@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FaucetLedger } from "../src/lib/faucetRules";
-import { handleFaucet, type FaucetDeps } from "./_core";
+import { handleFaucet, type FaucetDeps } from "../api/_core";
 
 const addr = "addr_test1" + "q".repeat(98);
 const mk = (over: Partial<FaucetDeps> = {}) => {

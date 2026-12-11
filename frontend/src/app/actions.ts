@@ -33,8 +33,15 @@ export function requireMarket(p: Protocol) {
   return need(p.market, "The bet script is not set in this deployment yet.");
 }
 
-export const askQuestion = ({ p, signer, run }: Env, question: Omit<Question, "requester">) =>
-  run("Ask question", async () => (await ask(p.ctx, signer.payer, { ...question, requester: signer.address })).built);
+export async function askQuestion({ p, signer, run }: Env, question: Omit<Question, "requester">): Promise<{ hash: string; id: string }> {
+  let id = "";
+  const hash = await run("Ask question", async () => {
+    const r = await ask(p.ctx, signer.payer, { ...question, requester: signer.address });
+    id = r.id;
+    return r.built;
+  });
+  return { hash, id };
+}
 
 export const cancelQuestion = ({ p, signer, run }: Env, id: string) =>
   run("Take question back", () => cancelAsk(p.ctx, signer.payer, id));

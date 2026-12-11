@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AnswerDatum } from "@off/data";
 import type { Poll } from "@off/dao";
-import { actionsFor, type ActionContext, phaseOf } from "./phase";
+import { actionsFor, type ActionContext, deadlineOf, phaseOf } from "./phase";
 
 const T0 = 1_800_000_000_000;
 const terms = { answerWindow: 600_000, bond: 5_000_000n, maxCourt: 700_000 };
-const question = { eventTime: T0, answerBy: T0 + 3_600_000, reward: 10n, requester: "r" };
+const question = { eventTime: T0, cancelBy: T0 - 1000, answerBy: T0 + 3_600_000, reward: 10n, requester: "r" };
 const datum = (state: unknown) => ({ question, terms, state }) as unknown as AnswerDatum;
 const pollWith = (status: unknown): Poll =>
   ({
@@ -40,7 +40,8 @@ describe("phaseOf", () => {
 });
 
 const ctx = (over: Partial<ActionContext>): ActionContext => ({
-  phase: "answerable", signer: true, isRequester: false, isAnswerer: false, takeable: 0, positions: 2, voted: false, ...over,
+  phase: "answerable", signer: true, isRequester: false, isAnswerer: false, takeable: 0, positions: 2, voted: false,
+  now: T0, cancelBy: T0 - 1000, answerBy: T0 + 3_600_000, ...over,
 });
 const ids = (c: ActionContext) => actionsFor(c).map((a) => a.id);
 
@@ -72,8 +73,32 @@ describe("actionsFor", () => {
     expect(ids(ctx({ phase: "court-endable" }))).toEqual(["next"]);
     expect(ids(ctx({ phase: "final" }))).toEqual([]);
   });
+  it("holds bets until the question can no longer be taken back", () => {
+    const c = ctx({ phase: "waiting", takeable: 1, now: T0 - 5000, cancelBy: T0 - 1000 });
+    expect(actionsFor(c).find((a) => a.id === "take")!.enabled).toBe(false);
+    expect(actionsFor(c).find((a) => a.id === "take")!.why).toMatch(/Bets open/);
+  });
+  it("lets the requester take back only before bets open or after the answer time", () => {
+    const early = ctx({ phase: "waiting", isRequester: true, now: T0 - 5000, cancelBy: T0 - 1000 });
+    expect(actionsFor(early).find((a) => a.id === "cancel-ask")!.enabled).toBe(true);
+    const mid = ctx({ phase: "answerable", isRequester: true });
+    expect(actionsFor(mid).find((a) => a.id === "cancel-ask")!.enabled).toBe(false);
+  });
   it("lets the requester take back a question nobody answered", () => {
-    expect(ids(ctx({ phase: "lapsed", isRequester: true }))).toEqual(["cancel-ask"]);
+    expect(ids(ctx({ phase: "lapsed", isRequester: true, now: T0 + 4_000_000 }))).toEqual(["cancel-ask"]);
     expect(ids(ctx({ phase: "waiting", isRequester: false }))).not.toContain("cancel-ask");
+  });
+});
+
+describe("deadlineOf", () => {
+  it("counts down to the end of the window it is in", () => {
+    const answered = datum({ kind: "answered", at: T0 });
+    expect(deadlineOf(answered, undefined, "challengeable")).toMatchObject({ at: T0 + 600_000, total: 600_000 });
+    const d = datum({ kind: "disputed", proposalId: "p" });
+    expect(deadlineOf(d, pollWith({ kind: "Voting" }), "court-voting")).toMatchObject({ at: T0 + 480_000, total: 180_000 });
+  });
+  it("has no clock once settled or when a step is due", () => {
+    expect(deadlineOf(datum({ kind: "final" }), undefined, "final")).toBeNull();
+    expect(deadlineOf(datum({ kind: "answered", at: T0 }), undefined, "closable")).toBeNull();
   });
 });

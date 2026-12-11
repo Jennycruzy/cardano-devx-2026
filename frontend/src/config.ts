@@ -1,7 +1,9 @@
 const env = import.meta.env;
 
 export const NETWORK = (env.VITE_NETWORK as string | undefined) || "preprod";
-export const KOIOS_URL = (env.VITE_KOIOS_URL as string | undefined) || "https://preprod.koios.rest/api/v1";
+// Browsers may not call Koios directly (no CORS header), so the page uses this site's own pass-through by default.
+export const KOIOS_URL = (env.VITE_KOIOS_URL as string | undefined) || `${globalThis.location?.origin ?? "http://localhost"}/api/koios`;
+export const KOIOS_TOKEN = (env.VITE_KOIOS_TOKEN as string | undefined) || "";
 export const BLOCKFROST_KEY = (env.VITE_BLOCKFROST_KEY as string | undefined) || "";
 export const DEPLOYMENT_FILE = (env.VITE_DEPLOYMENT as string | undefined) || "deployments/preprod.json";
 export const FAUCET_URL = (env.VITE_FAUCET_URL as string | undefined) || "/api/faucet";

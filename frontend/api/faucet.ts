@@ -24,7 +24,10 @@ const COURT_AMOUNT = BigInt(env.FAUCET_COURT_AMOUNT ?? "300");
 function provider() {
   const key = env.BLOCKFROST_KEY ?? env.VITE_BLOCKFROST_KEY;
   if (key) return new BlockfrostProvider(key);
-  return new KoiosProvider(env.KOIOS_URL ?? env.VITE_KOIOS_URL ?? "https://preprod.koios.rest/api/v1");
+  const url = env.KOIOS_URL ?? env.VITE_KOIOS_URL;
+  // the public endpoint by network name: no key is sent
+  if (!url || url === "https://preprod.koios.rest/api/v1") return new KoiosProvider("preprod");
+  return new KoiosProvider(url as never, (env.KOIOS_TOKEN ?? "") as never);
 }
 
 async function send(address: string) {
