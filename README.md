@@ -47,6 +47,17 @@ Every hash below comes from the records in [`deployments/`](deployments/). Each 
 | Nobody challenged: the answer becomes final | [`38a4d21e8c…705a1c`](https://preprod.cardanoscan.io/transaction/38a4d21e8cb7a9c5a9ee783474c37dffab9d329e00803556d910fe5156705a1c) |
 | Bet paid out from the final answer | [`399f2341a7…2227e9`](https://preprod.cardanoscan.io/transaction/399f2341a759bc4e202afa604b864810b8916759acb22c2851202ed16d2227e9) |
 
+**The same flow with the updated bet script** ([`preprod-bet-update-run.json`](deployments/preprod-bet-update-run.json)). The bet is offered and matched before the event time, and paid after the answer is final.
+
+| Step | Transaction |
+|---|---|
+| Ask the question (reward locked, event five minutes away) | [`ab18e3e1ed…3ee42a`](https://preprod.cardanoscan.io/transaction/ab18e3e1edece8115a501460ce018a23acdc0e43200dab80f1d47ee4703ee42a) |
+| Maker offers a bet; the offer lasts until the event time | [`c59a793902…ac2a47`](https://preprod.cardanoscan.io/transaction/c59a79390256a27a62b2749611615eef0cb99f663ea48cebf3cfb8ca2fac2a47) |
+| Taker matches the bet before the event | [`a2f4d1c3c5…04e602`](https://preprod.cardanoscan.io/transaction/a2f4d1c3c5f44d688ad5c3aa0c8c1292c49d3377851d5d4934d56b011b04e602) |
+| Answer with a bond, after the event | [`6d55d3f1bf…853ddf`](https://preprod.cardanoscan.io/transaction/6d55d3f1bf303ce91a236add3f2734ec645edccd0722f7b5c48c1ee843853ddf) |
+| Nobody challenged: the answer becomes final | [`d42bb81616…b023cb`](https://preprod.cardanoscan.io/transaction/d42bb816166f6f2224d8a55daa0d0ae0f5bd0826072d1174749c492ce6b023cb) |
+| Bet paid out from the final answer | [`b569099b1c…825d67`](https://preprod.cardanoscan.io/transaction/b569099b1cb48bb23c0712260221d46dfcf0b8cfdea4dfc7190e45f114825d67) |
+
 **A wrong answer, challenged and overturned by the court** ([`preprod-court.json`](deployments/preprod-court.json))
 
 | Step | Transaction |

@@ -1,7 +1,7 @@
 // A scripted run of the whole flow on a live network: a question is asked,
 // a bet is offered and taken, the question is answered and finalised with no
 // challenge, and the bet is settled. Every transaction hash is saved to
-// deployments/<network>-smoke.json.
+// deployments/<network>-smoke.json (or the file named by SMOKE_FILE).
 //
 //   WALLETS_FILE=<json with {asker, answerer, keeper} mnemonics> npm run smoke
 //
@@ -53,9 +53,9 @@ const wallet = async (name: string) => {
 };
 const asker = await wallet(process.env.ASKER ?? "keeper");
 const answerer = await wallet(process.env.ANSWERER ?? "demo-answerer");
-const keeper = await wallet("keeper");
+const keeper = await wallet(process.env.KEEPER ?? "keeper");
 
-const file = resolve(import.meta.dirname, "../../deployments", `${env.network}-smoke.json`);
+const file = resolve(import.meta.dirname, "../../deployments", process.env.SMOKE_FILE ?? `${env.network}-smoke.json`);
 const hashes: Record<string, string> = {};
 const send = async (step: string, built: BuiltTx, who: MeshWallet) => {
   await built.sign();
@@ -90,8 +90,9 @@ if (id === "") {
 console.log(`question ${id}`);
 const { cancelBy, eventTime } = (await requireQuestion(ctx, id)).datum.question;
 
-const market = betMarket(ctx, { feeBps: 100, feeAddress: await payerAddress(ctx, keeper) });
-const made = await offer(ctx, market, asker, { questionId: id, side: "yes", stake: 2_500_000n, takerBy: now + 1_800_000 });
+if (record.bet === undefined) throw new Error("the deployment record names no bet fee");
+const market = betMarket(ctx, record.bet);
+const made = await offer(ctx, market, asker, { questionId: id, side: "yes", stake: 2_500_000n, takerBy: eventTime });
 await send("bet-offer", made, asker);
 const created = async (txHash: string): Promise<BetUtxo> => {
   for (let i = 0; i < 24; i++) {

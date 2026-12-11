@@ -115,6 +115,10 @@
     "effectVoid": {
       "hash": "713d40660a7119843310f93efb491ffe6cee49c01cf1f84bc267b23d",
       "address": "stake_test17pcn6srxpfc3nppnzruna76frllxemjfcqw0r7ztcfnmy0gk0xlpp"
+    },
+    "bet": {
+      "hash": "ffb965fc1d613f3b0f438c03c2b3055a3d0e6d118f6c1454cf724aec",
+      "address": "addr_test1wrlmje0ur4sn7wc0gwxq8s4nq4dr6rndzx8kc9z5eaey4mqc6c8z3"
     }
   },
   "bet": {

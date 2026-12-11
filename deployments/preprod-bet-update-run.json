@@ -1,0 +1,11 @@
+{
+  "network": "preprod",
+  "steps": {
+    "ask": "ab18e3e1edece8115a501460ce018a23acdc0e43200dab80f1d47ee4703ee42a",
+    "bet-offer": "c59a79390256a27a62b2749611615eef0cb99f663ea48cebf3cfb8ca2fac2a47",
+    "bet-take": "a2f4d1c3c5f44d688ad5c3aa0c8c1292c49d3377851d5d4934d56b011b04e602",
+    "answer": "6d55d3f1bf303ce91a236add3f2734ec645edccd0722f7b5c48c1ee843853ddf",
+    "finalise-unchallenged": "d42bb816166f6f2224d8a55daa0d0ae0f5bd0826072d1174749c492ce6b023cb",
+    "bet-settle": "b569099b1cb48bb23c0712260221d46dfcf0b8cfdea4dfc7190e45f114825d67"
+  }
+}

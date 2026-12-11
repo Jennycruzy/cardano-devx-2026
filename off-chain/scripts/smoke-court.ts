@@ -4,6 +4,10 @@
 //
 //   WALLETS_FILE=<json of mnemonics> npm run smoke-court
 //
+// Optional: QUESTION_TEXT, QUESTION_SOURCE and VOID_RULE ask another question,
+// REWARD_ADA sets the reward, EVENT_AT (POSIX ms) sets the event time, WRONG is the faked answer (yes or no), ANSWERER names the wallet that gives
+// it and RUN_NAME the record file (deployments/<network>-<RUN_NAME>.json).
+//
 // Needs the wallets "deployer" (asks, disputes and votes: it holds the court
 // token supply) and "demo-answerer" (answers wrongly).
 
@@ -14,21 +18,23 @@ import { answer, ask, keyHashOf, payerAddress, requireQuestion } from "../src/qu
 import { builder, ctx, provider, recorder, until, wallet } from "./live.js";
 
 const asker = await wallet("deployer");
-const answerer = await wallet("demo-answerer");
+const answerer = await wallet(process.env.ANSWERER ?? "demo-answerer");
+const wrong = (process.env.WRONG ?? "yes") as "yes" | "no";
+const right = wrong === "yes" ? "no" : "yes";
 const judge = asker; // holds the whole court token supply, so it can stake
-const { send } = recorder("court");
+const { send } = recorder(process.env.RUN_NAME ?? "court");
 
 const judgeAddress = await payerAddress(ctx, judge);
 
 const now = await chainNow(provider);
 const asked = await ask(ctx, asker, {
-  text: "Is the sky green at noon on a clear day?",
-  source: "any window",
-  eventTime: slotStart(builder, now + 120_000),
+  text: process.env.QUESTION_TEXT ?? "Is the sky green at noon on a clear day?",
+  source: process.env.QUESTION_SOURCE ?? "any window",
+  eventTime: process.env.EVENT_AT ? slotStart(builder, Number(process.env.EVENT_AT)) : slotStart(builder, now + 120_000),
   cancelBy: slotStart(builder, now + 60_000),
-  voidRule: "void if there is no window",
+  voidRule: process.env.VOID_RULE ?? "void if there is no window",
   requester: await payerAddress(ctx, asker),
-  reward: 100_000_000n,
+  reward: BigInt(Math.round(Number(process.env.REWARD_ADA ?? "100") * 1_000_000)),
   answerBy: slotStart(builder, now + 3_600_000),
 });
 await send("ask", asked.built, asker);
@@ -36,7 +42,7 @@ const id = asked.id;
 console.log(`question ${id}`);
 
 await until((await requireQuestion(ctx, id)).datum.question.eventTime + 20_000, "the event time");
-await send("answer-wrong", (await answer(ctx, answerer, id, { answer: "yes", evidenceUrl: "https://example.org/wrong" })).built, answerer);
+await send("answer-wrong", (await answer(ctx, answerer, id, { answer: wrong, evidenceUrl: "https://example.org/wrong" })).built, answerer);
 
 await createStakePositions(ctx, judge, [100n, 200n], async (built) => {
   await send(`stake-position-${built.txHash.slice(0, 6)}`, built, judge);
@@ -55,8 +61,8 @@ const pollOf = async () => {
 };
 
 await send("accept-draft", await acceptDraft(ctx, judge, await pollOf()), judge);
-const voted = await vote(ctx, judge, await pollOf(), large, OPTION_OF.no);
-await send("vote-no", voted.built, judge);
+const voted = await vote(ctx, judge, await pollOf(), large, OPTION_OF[right]);
+await send(`vote-${right}`, voted.built, judge);
 
 const poll = await pollOf();
 await until(phases(poll.datum).votingEnd + 10_000, "the voting stage to end");
