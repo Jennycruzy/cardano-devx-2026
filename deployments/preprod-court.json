@@ -1,12 +1,17 @@
 {
-  "network": "preprod",
-  "steps": {
-    "ask": "ef105025c6a95f4c26b8bffffbcb254d4c9704e98a1a0842a92beaf09fcc590c",
-    "answer-wrong": "db95b5cf9c0013f82947d31ef7c6ca624dcac5ed12d8b9adad2ecbcf24d3eff2",
-    "stake-position-9109ac": "9109ac0889a806c0243a4927b8178011a32bb507cd1ee8014611b004056d902b",
-    "stake-position-fc7261": "fc7261afeec320acfc460a0ab21c0204c6f69278f895896e8bee2c11b530f239",
-    "dispute": "83f5cfce9361ec1ea9927a8c0400ccef1ff4c4f2edd667193099858616883376",
-    "accept-draft": "6a3b52b6cc445b735c2bf29386244885c05b7419ff3451c21c181eda3ae03b85",
-    "vote-no": "0072a53f95216f600b6973b1fac3105bb0793772f4dec054a9979261ccc8fc94"
-  }
+ "network": "preprod",
+ "steps": {
+  "ask": "ef105025c6a95f4c26b8bffffbcb254d4c9704e98a1a0842a92beaf09fcc590c",
+  "answer-wrong": "db95b5cf9c0013f82947d31ef7c6ca624dcac5ed12d8b9adad2ecbcf24d3eff2",
+  "stake-position-9109ac": "9109ac0889a806c0243a4927b8178011a32bb507cd1ee8014611b004056d902b",
+  "stake-position-fc7261": "fc7261afeec320acfc460a0ab21c0204c6f69278f895896e8bee2c11b530f239",
+  "dispute": "83f5cfce9361ec1ea9927a8c0400ccef1ff4c4f2edd667193099858616883376",
+  "accept-draft": "6a3b52b6cc445b735c2bf29386244885c05b7419ff3451c21c181eda3ae03b85",
+  "vote-no": "0072a53f95216f600b6973b1fac3105bb0793772f4dec054a9979261ccc8fc94",
+  "end-voting": "76ad7447af7dbec70dc276fa0a0b8242e897538440c62ed2233105f7229265a7",
+  "tally": "b09cbcd9674bf775cb798ad51abaf8884083f6b60ffc3f73dd5322b15ade0634",
+  "finalise-by-court": "476f2bd2489ae247d7b5d8bca74d9d0381336a4b80c27119f197a9840dd2b782"
+ },
+ "question": "69fb7c0498db6d357c8aaff665de7d3fe1a9f58de4a1fb6b02c06cd7ee8411d7",
+ "verdict": "no"
 }
