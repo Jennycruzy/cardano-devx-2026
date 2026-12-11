@@ -37,7 +37,7 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
   const fakes = bot
     ? snapshot.questions.filter((q) => {
         const s = q.datum.state;
-        return (s.kind === "answered" || s.kind === "disputed") && (s.answerer === bot || /^Demo: faked result/.test(q.datum.question.text));
+        return (s.kind === "answered" || s.kind === "disputed") && /^Demo: faked result/.test(q.datum.question.text);
       })
     : [];
   // the newest wrong answer that can still be challenged comes first
