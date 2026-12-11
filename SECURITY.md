@@ -93,6 +93,7 @@ To report a problem, open a private security advisory on this repository.
 
 | Attack | Fix | Tests |
 |---|---|---|
+| The deployer keeps almost all of the court token, so one wallet could outvote everyone, and the token's policy cannot burn the surplus. | The deployer sent 919,300 of its 949,300 to the address of `locked_forever`, a script whose only handler always returns False, so those tokens can never be spent or staked. The deployer keeps 30,000. The faucet's holding is not locked (see below). Transaction [c986085f4b](https://preprod.cardanoscan.io/transaction/c986085f4b88ccc0f1399e38d35ca3597fd5a05f6f5712d893c1296c5bb6d915). | `nothing_can_be_spent_with_no_datum`, `nothing_can_be_spent_with_a_datum`, `nothing_can_be_spent_with_any_redeemer`, `nothing_can_be_spent_with_any_datum_and_redeemer` (`on-chain/validators/locked_forever.ak`) |
 | More of the court token is minted later, or the supply is not what was announced, so one holder takes the court. | The token's policy mints exactly its cap, once, in the transaction that spends a chosen output, and never burns. One wallet can claim a fixed share from the pool once. | `mints_the_cap_when_the_seed_is_spent`, `no_mint_without_the_seed`, `no_mint_of_more_than_the_cap`, `no_mint_of_less_than_the_cap`, `no_burn`, `no_other_name_under_the_policy`, `no_second_name_next_to_the_token`, `a_zero_cap_mints_nothing`; off-chain: `the_court_token_is_capped_and_claimed_once` (`off-chain/test/builders.test.ts`) |
 
 ## Bets and the authority credential
