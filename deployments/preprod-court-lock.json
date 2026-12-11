@@ -1,0 +1,16 @@
+{
+  "network": "preprod",
+  "lockedForever": {
+    "hash": "288fea77a0f674c6080aadd8ed3ca42cd5a920bf1f00c0d3e63306e4",
+    "address": "addr_test1wq5gl6nh5rm8f3sgp2ka3mfu5skdt2fqhu0spsxnucesdeqxrttf6"
+  },
+  "courtToken": {
+    "policyId": "82105e8c395a2479410efb7e07cce1f00d2cd6502d0ad3d3ee4ab7e4",
+    "name": "74434f555254"
+  },
+  "amount": "919300",
+  "keptByTheSender": "30000",
+  "steps": {
+    "lock-court-token": "c986085f4b88ccc0f1399e38d35ca3597fd5a05f6f5712d893c1296c5bb6d915"
+  }
+}
