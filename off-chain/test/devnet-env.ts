@@ -32,7 +32,13 @@ function describeError(err: unknown): string {
     const d = e.response.data;
     return typeof d === "string" ? d : JSON.stringify(d);
   }
-  return String(e?.message ?? err);
+  const causes: string[] = [];
+  for (let c = (err as { cause?: unknown })?.cause, n = 0; c !== undefined && n < 4; n++) {
+    const x = c as { message?: unknown; cause?: unknown; response?: { data?: unknown } };
+    causes.push(x.response?.data !== undefined ? JSON.stringify(x.response.data) : String(x.message ?? c));
+    c = x.cause;
+  }
+  return [String(e?.message ?? err), ...causes].join(" | caused by: ");
 }
 
 let costModels: Promise<[number[], number[], number[]]> | null = null;
