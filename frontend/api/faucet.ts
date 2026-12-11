@@ -17,8 +17,9 @@ const limits = { ...DEFAULT_LIMITS, ...Object.fromEntries(Object.entries(limitsF
 // kept between calls while the instance stays warm
 const ledger = new FaucetLedger(limits);
 
-const LOVELACE = BigInt(env.FAUCET_LOVELACE ?? "60000000");
+const LOVELACE = BigInt(env.FAUCET_LOVELACE ?? "100000000");
 const COURT_UNIT = env.FAUCET_COURT_TOKEN ?? "";
+const STAKE_ADA = 5_000_000n;
 const COURT_AMOUNT = BigInt(env.FAUCET_COURT_AMOUNT ?? "300");
 
 function provider() {
@@ -41,9 +42,15 @@ async function send(address: string) {
   });
   await wallet.init();
   const builder = new TxBuilder({ network: "preprod", provider: p });
-  const value: Record<string, bigint> = { lovelace: LOVELACE };
-  if (COURT_UNIT) value[COURT_UNIT] = COURT_AMOUNT;
-  const built = await builder.build([output({ address, value })], { payer: wallet });
+  // Court stake goes in its own output, so the rest stays plain lovelace: a stake
+  // position is seeded from an output that holds nothing else.
+  const outputs = COURT_UNIT
+    ? [
+        output({ address, value: { lovelace: LOVELACE - STAKE_ADA } }),
+        output({ address, value: { lovelace: STAKE_ADA, [COURT_UNIT]: COURT_AMOUNT } }),
+      ]
+    : [output({ address, value: { lovelace: LOVELACE } })];
+  const built = await builder.build(outputs, { payer: wallet });
   await built.sign();
   await built.submit();
   return {

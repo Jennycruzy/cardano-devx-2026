@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { fetchSettings } from "@off/settings";
 import { useNavigate } from "react-router-dom";
 import { useChain, useWallet } from "../app/state";
 import * as act from "../app/actions";
 import { Act, useToast } from "../components/ui";
 import { ada, parseAda } from "../lib/format";
+import { minRewardFor } from "../lib/reward";
 import { checkQuestion, fmtUtc, TEMPLATES, type QuestionForm } from "../lib/questionRule";
 
 const EMPTY: QuestionForm = { text: "", source: "", fallbackSource: "", eventTimeUtc: "", voidRule: "" };
@@ -17,11 +19,18 @@ export default function Ask() {
   const say = useToast();
   const nav = useNavigate();
   const [form, setForm] = useState<QuestionForm>(EMPTY);
-  const [reward, setReward] = useState("5");
+  const [reward, setReward] = useState("70");
+  // the reward must carry a fee of at least 1.2 ADA (or none): read the fee from the live terms
+  const [feeBps, setFeeBps] = useState<number | null>(null);
+  useEffect(() => {
+    if (!protocol) return;
+    fetchSettings(protocol.ctx).then((s) => setFeeBps(s.state.terms.feeBps)).catch(() => undefined);
+  }, [protocol]);
+  const minReward = minRewardFor(feeBps);
   const [touched, setTouched] = useState<Partial<Record<keyof QuestionForm | "reward", boolean>>>({});
   const result = useMemo(() => checkQuestion(form, now), [form, now]);
   const rewardL = parseAda(reward);
-  const rewardErr = rewardL === undefined ? "Enter an amount like 5." : rewardL < 2_000_000n ? "The reward must be at least 2 ADA." : null;
+  const rewardErr = rewardL === undefined ? "Enter an amount like 5." : rewardL < minReward ? `The reward must be at least ${ada(minReward)}, so that its fee is large enough to pay out.` : null;
   const set = (k: keyof QuestionForm) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setTouched((t) => ({ ...t, [k]: true })); };
   const err = (k: keyof QuestionForm) => (touched[k] && !result.ok ? result.errors[k] : undefined);
 
@@ -56,7 +65,7 @@ export default function Ask() {
         <div className={`field${touched.reward && rewardErr ? " bad" : ""}`}>
           <label htmlFor="reward">Reward for a correct answer (ADA)</label>
           <input id="reward" inputMode="decimal" value={reward} onChange={(e) => { setReward(e.target.value); setTouched((t) => ({ ...t, reward: true })); }} />
-          {touched.reward && rewardErr ? <div className="err">{rewardErr}</div> : <div className="hint">You lock it now. It goes to whoever answers correctly, or back to you if you take the question back before bets open.</div>}
+          {touched.reward && rewardErr ? <div className="err">{rewardErr}</div> : <div className="hint">At least {ada(minReward)}. You lock it now. It goes to whoever answers correctly, or back to you if you take the question back before bets open.</div>}
         </div>
         <Act
           big

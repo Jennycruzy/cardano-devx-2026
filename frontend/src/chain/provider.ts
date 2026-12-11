@@ -47,3 +47,8 @@ export function makeProvider(): ChainProvider {
   if (BLOCKFROST_KEY) return new Blockfrost(BLOCKFROST_KEY) as unknown as ChainProvider;
   return new Koios(KOIOS_URL as never, KOIOS_TOKEN as never) as unknown as ChainProvider;
 }
+
+/** A provider for Node scripts, which are not bound by the browser's CORS rule: public Koios, by network name. */
+export function makeDirectProvider(): ChainProvider {
+  return new Koios("preprod" as never) as unknown as ChainProvider;
+}

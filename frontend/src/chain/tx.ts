@@ -4,11 +4,16 @@ import type { Provider } from "@off/context";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Wait until a submitted transaction's outputs can be read. */
-export async function confirm(provider: Provider, txHash: string, timeoutMs = 180_000): Promise<void> {
+export async function confirm(provider: Provider, txHash: string, timeoutMs = 180_000, address?: string): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      if ((await provider.fetchUTxOs(txHash)).length > 0) return;
+      // an indexer can serve the transaction before its address index has caught up, and the
+      // next transaction would be built from a stale view of the wallet
+      if (
+        (await provider.fetchUTxOs(txHash)).length > 0 &&
+        (address === undefined || (await provider.fetchAddressUTxOs(address)).some((u) => u.input.txHash === txHash))
+      ) return;
     } catch {
       // not indexed yet
     }
@@ -18,10 +23,10 @@ export async function confirm(provider: Provider, txHash: string, timeoutMs = 18
 }
 
 /** Sign and submit a built transaction, then wait for it. Returns its hash. */
-export async function signAndSend(built: BuiltTx, provider: Provider): Promise<string> {
+export async function signAndSend(built: BuiltTx, provider: Provider, address?: string): Promise<string> {
   await built.sign();
   await built.submit();
-  await confirm(provider, built.txHash);
+  await confirm(provider, built.txHash, 180_000, address);
   return built.txHash;
 }
 

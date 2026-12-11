@@ -204,7 +204,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setBusy(label);
       try {
         const built = await build();
-        const hash = await signAndSend(built, protocol.provider);
+        const hash = await signAndSend(built, protocol.provider, signer?.address);
         note(label, hash);
         await Promise.all([refresh(), refreshBalances()]);
         return hash;
@@ -214,7 +214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setBusy(null);
       }
     },
-    [protocol, note, refresh, refreshBalances],
+    [protocol, signer, note, refresh, refreshBalances],
   );
 
   const exportBurner = useCallback(() => {

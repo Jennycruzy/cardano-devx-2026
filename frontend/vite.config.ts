@@ -35,6 +35,6 @@ export default defineConfig({
   // in development and preview, the same pass-through the hosted site has
   server: { fs: { allow: [here("..")] }, proxy: koiosProxy },
   preview: { proxy: koiosProxy },
-  build: { target: "es2022", chunkSizeWarningLimit: 4000 },
+  build: { target: "es2022", chunkSizeWarningLimit: 4000, commonjsOptions: { strictRequires: true } },
   test: { environment: "node", include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.ts"] },
 });

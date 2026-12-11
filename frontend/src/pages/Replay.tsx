@@ -33,7 +33,7 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
   const fakes = bot
     ? snapshot.questions.filter((q) => {
         const s = q.datum.state;
-        return (s.kind === "answered" || s.kind === "disputed") && s.answerer === bot;
+        return (s.kind === "answered" || s.kind === "disputed") && (s.answerer === bot || /^Demo: faked result/.test(q.datum.question.text));
       })
     : [];
   const past = snapshot.questions.filter((q) => q.datum.state.kind === "final" && (q.datum.state as { how: string }).how === "court");
