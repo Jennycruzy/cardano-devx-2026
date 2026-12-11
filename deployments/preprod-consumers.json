@@ -1,0 +1,40 @@
+{
+  "network": "preprod",
+  "steps": {
+    "register-authority": "7884d92fbb27b44d978893bf920668a1eb961e4c83ca94c1d144e2cbe261f88f",
+    "lock-vesting-yes": "f91494b5d668d6d6225a2608f4728e1062242e6b4524b7899cf210bd590c1a31",
+    "lock-vesting-no": "280cb3b53fc7b0f5c860c62fd379f5478d22d16f022e46dc882abad892ebcb3d",
+    "lock-protection-yes": "5f2af60c33584e9aaf9ef4c33399fd6a95597b0b4b52d53b482208f636b117d7",
+    "lock-protection-no": "be58ee10e98836fe5fb5dd817be697ba7c8b66009404cfe27e0d2a8600a16856",
+    "claim-vesting": "7c60a393f201cbc2970bbd3f6d80effec2218629b43e2607562a57a4af9ad25b",
+    "settle-protection-yes": "20590b21036e4a4b6f63312ed457e55db2df84273c773782744b99c6f804e959",
+    "settle-protection-no": "bdc7b16fcc902d97b7069f9d3e4327540df4969d8c3951b4abab12e8d791ba78"
+  },
+  "rejected": [
+    {
+      "what": "claim before the question is settled",
+      "reason": "withdrawal: script evaluation failed: Reward[0] failed: Error evaluated script: 1b0ad67d61b1e420cdb876c596107f28f88ae43864d1c3f40a35fb3a spent budget: { mem: 162570, steps: 54210989 }"
+    },
+    {
+      "what": "claim the no vault when the question settled yes",
+      "reason": "withdrawal: script evaluation failed: Reward[0] failed: Error evaluated script: 86afbd2283b74be2015994c30b2475b24b365ccf780b7c6b625ed83a spent budget: { mem: 176084, steps: 58800953 }"
+    }
+  ],
+  "question": {
+    "id": "ca81705728108bb2e72fcca91c79191c670ca1eb18073d1ae7f0a46adf16085e",
+    "text": "Is the ADA/USD price on CoinGecko at or above 0.1200 USD at 22:49 UTC on 2026-12-11?",
+    "askTx": "3e306f170a7815127c3e570446444b7908829e4b7889c9c70151525702e4c1ee",
+    "answerTx": "fd561f1065224a62b99450396604e0a3accbde37e71387fe60f9137d97e35cd0",
+    "finaliseTx": "2aee6fd717b2b5687dbff29311cff919f6a7623aa829377c898663c462d5ad49"
+  },
+  "authority": {
+    "yes": "1b0ad67d61b1e420cdb876c596107f28f88ae43864d1c3f40a35fb3a",
+    "no": "86afbd2283b74be2015994c30b2475b24b365ccf780b7c6b625ed83a",
+    "void": "40b8b678daacb438c67743b92a371784516537e1bb00a70a12d2605e"
+  },
+  "vestingAddress": "addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq",
+  "protection": {
+    "hash": "10a5dbb14026b7befe487642c02eb796b7cfa0ae99bc837e8b571c6b",
+    "address": "addr_test1wqg2tka3gqnt00h7fpmy9spwk7tt0naq46vmeqm73dt3c6c4xh07y"
+  }
+}
