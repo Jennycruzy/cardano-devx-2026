@@ -215,3 +215,118 @@ Things about cardano-init and ContractsLibrary that took us time, in plain words
 | Burner wallet | A test wallet the app makes in your browser, filled by the faucet |
 | Effect | A small script that runs only when the court picks its option |
 
+## Built during the hackathon and taken from the starter
+
+| Taken from the starter or the library | Built during the hackathon |
+|---|---|
+| The `cardano-init` scaffold: folder layout, top-level `Justfile`, Yaci devnet scripts, the blueprint-to-off-chain bundling step | All validators: answer, bet, authority, effect, court token and launch gate, with their rules and 449 Aiken tests |
+| ContractsLibrary v0.2.0 (Apache-2.0): the DAO validators, Settings, `withdraw_zero`, `authorization`, and the `@contracts-library/meshjs` builders | Transaction builders for every action, the deploy and verify code, and the devnet end-to-end suite |
+| Aiken stdlib, MeshJS, Yaci DevKit | The keeper, the demo bots, the frontend and its server, the faucet |
+| The sample gift card contract that came with the scaffold (removed) | `spec/` protocol documents, `SECURITY.md`, the preprod deployment and every transaction record in `deployments/` |
+
+## Run it
+
+**Frontend against preprod, one command**
+
+```bash
+cp frontend/.env.example frontend/.env.local   # optional: the defaults already point at preprod
+just frontend                                  # opens http://localhost:5173
+```
+
+No key is needed: the page reads Koios (preprod) through its own `/api/koios` pass-through. To use your own key, set `VITE_BLOCKFROST_KEY` (Blockfrost preprod project id), or `VITE_KOIOS_TOKEN` for a Koios key, in `frontend/.env.local`. These values are public in the page, so use a read-only key. The page reads the validators from [`deployments/preprod.json`](deployments/preprod.json). The faucet button needs the server (`npm --prefix frontend run build && npm --prefix frontend start`) with `FAUCET_MNEMONIC` set; every variable is listed in [`frontend/.env.example`](frontend/.env.example).
+
+**Keeper and bots**
+
+```bash
+KEEPER_MNEMONIC="..." just keeper
+```
+
+Other variables are listed in [`keeper/src/config.ts`](keeper/src/config.ts).
+
+## Verification
+
+```bash
+just build    # Aiken build (writes the blueprint), off-chain library, frontend
+just test     # Aiken checks, off-chain tests, frontend tests, keeper tests, then the Yaci devnet end-to-end
+```
+
+`just test` needs Aiken 1.1.24, Node 22 and Yaci DevKit (`npm install -g @bloxbean/yaci-devkit@0.12`, Java 21) for the devnet part. Without Yaci, run `just build-on-chain test-on-chain test-off-chain test-frontend test-keeper`. [CI](.github/workflows/test.yml) runs `just build` and `just test` with the devnet required on every push.
+
+## Deployment on Cardano preprod
+
+Record: [`deployments/preprod.json`](deployments/preprod.json). The same hashes are read back from the chain by `verifyDeployment` after every deploy.
+
+| Script | Hash (also the policy id of the tokens it mints) | Address |
+|---|---|---|
+| Answer (questions, bonds, records) | `469cdee4b88bf15e4704c3f435436b52f179195c794e79280d2541c0` | [`addr_test1wprfehhyhz9lzhj8qnplgd2rddf0z7get3u5u7fgp5j5rsql7v78l`](https://preprod.cardanoscan.io/address/addr_test1wprfehhyhz9lzhj8qnplgd2rddf0z7get3u5u7fgp5j5rsql7v78l) |
+| DAO poll (library) | `e51708a94c727cde059b1d2f7499dba22290c4cfb8c174ccbc1d906e` | [`addr_test1wrj3wz9ff3e8ehs9nvwj7ayemw3z9yxye7uvzaxvhsweqmsc6qyyc`](https://preprod.cardanoscan.io/address/addr_test1wrj3wz9ff3e8ehs9nvwj7ayemw3z9yxye7uvzaxvhsweqmsc6qyyc) |
+| DAO stake positions (library) | `6bb7694ab2d4347b546984ee66aa2cf7e30462277de66d71281fb47c` | [`addr_test1wp4mw622kt2rg765dxzwue429nm7xprzya77vmt39q0mglqzg538h`](https://preprod.cardanoscan.io/address/addr_test1wp4mw622kt2rg765dxzwue429nm7xprzya77vmt39q0mglqzg538h) |
+| DAO votes (library) | `e55090154540e31ae2e1b995a88a4536d971938e48df797f3ecbd3ac` | [`addr_test1wrj4pyq4g4qwxxhzuxuet2y2g5mdjuvn3eyd77tl8m9a8tq3ulhww`](https://preprod.cardanoscan.io/address/addr_test1wrj4pyq4g4qwxxhzuxuet2y2g5mdjuvn3eyd77tl8m9a8tq3ulhww) |
+| Settings, our terms (library) | `0302c70def2f91b93d2ff0382f1ea94261bdeba817a1067746268196` | [`addr_test1wqps93cdauherwfa9lcrstc749pxr00t4qt6zpnhgcngr9sjfh4mk`](https://preprod.cardanoscan.io/address/addr_test1wqps93cdauherwfa9lcrstc749pxr00t4qt6zpnhgcngr9sjfh4mk) |
+| Settings, the court (library) | `8278a1106a9b2a3afdbaba3a5761ac5c6974538550edf08c28b50507` | [`addr_test1wzp83ggsd2dj5whah2ar54mp43wxjazns4gwmuyv9z6s2pcmamjg6`](https://preprod.cardanoscan.io/address/addr_test1wzp83ggsd2dj5whah2ar54mp43wxjazns4gwmuyv9z6s2pcmamjg6) |
+| Bet | `ddd55d5ae50e1690b38f4ac60b5b15e85b71e30715b1f57d5abf1b29` | [`addr_test1wrwa2h26u58pdy9n3a9vvz6mzh59ku0rqu2mratat2l3k2ge6t89f`](https://preprod.cardanoscan.io/address/addr_test1wrwa2h26u58pdy9n3a9vvz6mzh59ku0rqu2mratat2l3k2ge6t89f) |
+
+The bet script is derived from the answer script hash and the fee below, as the app does; one script serves every question.
+
+Court token: `82105e8c395a2479410efb7e07cce1f00d2cd6502d0ad3d3ee4ab7e4` name `74434f555254` (tCOURT). Capped at 1,000,000, minted once; one wallet can claim a fixed share from the pool once.
+
+Effect and gate credentials (stake credentials, registered on chain):
+
+| Credential | Hash | Stake address |
+|---|---|---|
+| Effect: court says YES | `7ed6e4467bdf975aee55ba7cdf03664788c9259ed5d84a91aa3c0078` | `stake_test17plddezx000ewkhw2ka8ehcrverc3jf9nm2asj534g7qq7qvjr3gn` |
+| Effect: court says NO | `af4c7f93c80e52471e97f1e58056ac1867e3a3128ebd290b852e39f1` | `stake_test17zh5cluneq89y3c7jlc7tqzk4svx0carz28t62gts5hrnugnjkdp3` |
+| Effect: court says VOID | `713d40660a7119843310f93efb491ffe6cee49c01cf1f84bc267b23d` | `stake_test17pcn6srxpfc3nppnzruna76frllxemjfcqw0r7ztcfnmy0gk0xlpp` |
+| One-time gate of the court settings | `d829f793686861502bbc91b9d4e92c6587d68d9679b8b51517902e3f` | `stake_test17rvznaundp5xz5pthjgmn48f93jc045djeum3dg4z7gzu0c2tzhtm` |
+
+Reference scripts (so users do not pay for script bytes in each transaction):
+
+| Script | Reference script UTxO |
+|---|---|
+| Answer | [`ea53b26ea8…#0`](https://preprod.cardanoscan.io/transaction/ea53b26ea823a6dadd88f320545dd4833dabbf12757631dbdbb6a3db436e9b33) |
+| Vote | [`ea53b26ea8…#1`](https://preprod.cardanoscan.io/transaction/ea53b26ea823a6dadd88f320545dd4833dabbf12757631dbdbb6a3db436e9b33) |
+| Stake | [`cf331dc82b…#0`](https://preprod.cardanoscan.io/transaction/cf331dc82b317e3d580e7c8daa4be3035e104564e7fcd8ac4221d6b9d1292a5b) |
+| Poll | [`cf331dc82b…#1`](https://preprod.cardanoscan.io/transaction/cf331dc82b317e3d580e7c8daa4be3035e104564e7fcd8ac4221d6b9d1292a5b) |
+| Effect YES | [`42aa18abca…#0`](https://preprod.cardanoscan.io/transaction/42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528) |
+| Effect NO | [`42aa18abca…#1`](https://preprod.cardanoscan.io/transaction/42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528) |
+| Effect VOID | [`42aa18abca…#2`](https://preprod.cardanoscan.io/transaction/42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528) |
+
+Deployment transactions:
+
+| Deployment step | Transaction |
+|---|---|
+| Mint the court token | [`6cbcd375d0…8fdada`](https://preprod.cardanoscan.io/transaction/6cbcd375d05c6c4db371cf894c1a211b6d6245beb607a9e93ac1c5fcb38fdada) |
+| Register the one-time gate | [`4eb03847a8…3988ca`](https://preprod.cardanoscan.io/transaction/4eb03847a8605e3a68daaa535d8d5b1e8b39f29151b99623933a57a39a3988ca) |
+| Launch the court settings | [`d821246bdd…b3f170`](https://preprod.cardanoscan.io/transaction/d821246bdd014b38a700c0c9a74ae82ee0a42945c5d9d595113c2af508b3f170) |
+| Launch our Settings | [`c14d17f722…f62749`](https://preprod.cardanoscan.io/transaction/c14d17f7221a3f9eefa4b5b41213ab7c505573601d873a4828831375e4f62749) |
+| Publish reference scripts (1) | [`ea53b26ea8…6e9b33`](https://preprod.cardanoscan.io/transaction/ea53b26ea823a6dadd88f320545dd4833dabbf12757631dbdbb6a3db436e9b33) |
+| Publish reference scripts (2) | [`cf331dc82b…292a5b`](https://preprod.cardanoscan.io/transaction/cf331dc82b317e3d580e7c8daa4be3035e104564e7fcd8ac4221d6b9d1292a5b) |
+| Publish reference scripts (3) | [`42aa18abca…cc0528`](https://preprod.cardanoscan.io/transaction/42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528) |
+| Register the three effect credentials | [`ce387c2ee7…1f1c69`](https://preprod.cardanoscan.io/transaction/ce387c2ee7acd9f115e3df0c4541f73a40c2680c5ad4155f4635af304a1f1c69) |
+
+### Settings values
+
+Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.ts`](off-chain/scripts/deploy.ts)):
+
+| Term | Value |
+|---|---|
+| Challenge window | 10 minutes |
+| Bond (answer and challenge) | 5 ADA |
+| Fee on a question | 2% (200 basis points) |
+| Largest bet on a question | 50% of its bond |
+| Record kept on a settled question | 6 ADA |
+| Longest court | 16 minutes (draft 10, voting 3, counting 2, plus one minute) |
+| Bet fee | 1% (100 basis points); a fee under 1.2 ADA is waived |
+| Court thresholds | create 100, cosign 50, accept 100, vote 50, execute 150 (court token units) |
+| Settings apply delay | 24 hours. A change of the bond was proposed in [`2bfb6663e8…58a857`](https://preprod.cardanoscan.io/transaction/2bfb6663e847faa3e3ef084ec1d3b0ee76d54c06014553889d750af62858a857); changes touch new questions only |
+
+## Limits
+
+- The court is the holders of a test token on preprod. A mainnet court would use a real token with its own distribution.
+- A bet pays out when someone finalises the question and settles the bet. Both are open to anyone; the hosted keeper does it, and a deadline lets anyone refund a bet if a question never settles.
+- A bet is capped at half the bond of its question, and many bets on one question can still add up past the bond. The residual risks are listed in [`spec/bet.md`](spec/bet.md) and [`SECURITY.md`](SECURITY.md).
+- The ContractsLibrary is beta software (v0.2.0) and has not been audited, and neither has this code.
+
+## License
+
+Apache-2.0. See [`LICENSE`](LICENSE). Built on cardano-init and ContractsLibrary by IOG (both Apache-2.0).
