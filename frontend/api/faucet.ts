@@ -26,8 +26,10 @@ function provider() {
   const key = env.BLOCKFROST_KEY ?? env.VITE_BLOCKFROST_KEY;
   if (key) return new BlockfrostProvider(key);
   const url = env.KOIOS_URL ?? env.VITE_KOIOS_URL;
-  // the public endpoint by network name: no key is sent
-  if (!url || url === "https://preprod.koios.rest/api/v1") return new KoiosProvider("preprod");
+  // the public endpoint by network name; a token, when the host has one, lifts its daily limit
+  if (!url || url === "https://preprod.koios.rest/api/v1") {
+    return env.KOIOS_TOKEN ? new KoiosProvider("preprod", env.KOIOS_TOKEN as never) : new KoiosProvider("preprod");
+  }
   return new KoiosProvider(url as never, (env.KOIOS_TOKEN ?? "") as never);
 }
 
