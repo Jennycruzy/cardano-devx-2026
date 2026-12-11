@@ -58,6 +58,8 @@ export type Question = {
   reward: bigint;
   /** POSIX ms. The last moment an answer can be given. */
   answerBy: number;
+  /** POSIX ms, at or before the event time. A question can be cancelled only before it; bets can be taken only from it. */
+  cancelBy: number;
 };
 
 export type State =
@@ -132,6 +134,7 @@ export function questionToData(q: Question): Data {
     addressToData(q.requester),
     q.reward,
     q.answerBy,
+    q.cancelBy,
   ]);
 }
 
@@ -293,6 +296,7 @@ export function decodeDatum(datumCbor: string, networkId = 0): AnswerDatum {
     requester: addressFromJson(field(q, 4), networkId),
     reward: big(field(q, 5)),
     answerBy: int(field(q, 6)),
+    cancelBy: int(field(q, 7)),
   };
   const terms = termsFromJson(field(j, 1), networkId);
   let state: State;

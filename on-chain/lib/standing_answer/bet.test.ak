@@ -185,7 +185,31 @@ test take_at_the_minimum_stake_ok() {
 test take_after_the_offer_expired_fails() fail {
   let tx = Transaction {
     ..take_tx(),
-    validity_range: interval.before(taker_by + 1),
+    validity_range: interval.between(mock.cancel_by, taker_by + 1),
+  }
+  taking(offer(), tx)
+}
+
+test take_exactly_at_the_cancel_time_ok() {
+  let tx = Transaction {
+    ..take_tx(),
+    validity_range: interval.between(mock.cancel_by, taker_by - 1000),
+  }
+  taking(offer(), tx)
+}
+
+test take_before_the_cancel_time_fails() fail {
+  let tx = Transaction {
+    ..take_tx(),
+    validity_range: interval.between(mock.cancel_by - 1, taker_by - 1000),
+  }
+  taking(offer(), tx)
+}
+
+test take_with_no_lower_bound_fails() fail {
+  let tx = Transaction {
+    ..take_tx(),
+    validity_range: interval.before(taker_by - 1000),
   }
   taking(offer(), tx)
 }

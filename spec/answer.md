@@ -55,7 +55,7 @@ States live in the datum of one UTxO that holds the question token.
 | Transition | Who | When |
 |---|---|---|
 | Ask: nothing to Open | Requester | Any time. Mints the question token. |
-| CancelAsk: Open to Final (Cancelled) | Requester (signature, or withdraw-0 for a script) | Before the event time, or after the answer deadline with no answer. The token stays: the question becomes a void record that holds `record_ada`, and the reward goes back, so bets that rely on the question refund at once. |
+| CancelAsk: Open to Final (Cancelled) | Requester (signature, or withdraw-0 for a script) | Before `cancel_by` (upper bound strictly below it), or after the answer deadline with no answer. `cancel_by` is set at Ask and must be at or before the event time; bets open only from it. The token stays: the question becomes a void record that holds `record_ada`, and the reward goes back, so bets that rely on the question refund at once. |
 | Answer: Open to Answered | Anyone | Whole validity range between event time and answer deadline. Adds exactly one bond. |
 | Dispute: Answered to Disputed | Anyone | Upper bound strictly before the answer time plus the window. Adds exactly one bond and mints one poll token. |
 | FinaliseUnchallenged: Answered to Final | Anyone | Lower bound at or after the answer time plus the window. |
@@ -74,7 +74,8 @@ AnswerDatum { question, terms, state }
 
 Question {
   text (<= 256 bytes), source (<= 128), void_rule (<= 128),
-  event_time, answer_by (POSIX ms), requester: Address, reward (lovelace)
+  cancel_by <= event_time, event_time, answer_by (POSIX ms),
+  requester: Address, reward (lovelace)
 }
 
 Terms {   -- copied from the Settings UTxO when the question is asked
@@ -136,7 +137,7 @@ Pointer addresses are refused.
 - State is Open. Terms equal the Settings datum exactly.
 - Output at the answer script address, value exactly reward + `record_ada` +
   token.
-- Numbers are bounded: 0 <= `event_time` < `answer_by` < 2^48, 0 <= reward <=
+- Numbers are bounded: 0 <= `cancel_by` <= `event_time`, 0 <= `event_time` < `answer_by` < 2^48, 0 <= reward <=
   45e15. Byte caps on text, source and void rule.
 - Fee is zero or at least 1.2 ADA.
 - Terms are sane: bond, window and `max_court` positive and bounded, 0 <=

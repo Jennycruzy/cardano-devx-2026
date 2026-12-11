@@ -164,6 +164,7 @@ fn take(
     _ -> True
   }
   expect Finite(upper) = tx.validity_range.upper_bound.bound_type
+  expect Finite(lower) = tx.validity_range.lower_bound.bound_type
   expect [out] = list.filter(
     tx.outputs,
     fn(o) { o.address.payment_credential == Script(hash) },
@@ -172,6 +173,7 @@ fn take(
   expect next: BetDatum = raw
   and {
     still_open,
+    lower >= question.question.cancel_by,
     side != Void,
     stake >= min_stake,
     stake * 10_000 <= terms.bond * terms.max_bet_per_bond_bps,

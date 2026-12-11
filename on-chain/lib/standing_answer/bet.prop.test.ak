@@ -148,7 +148,7 @@ fn take_for(stake: Int) -> Bool {
     ..take_tx(),
     inputs: [bet_input(o, stake), mock.plain_input(mock.ref(20))],
     outputs: [bet_output(matched_for(stake), 2 * stake)],
-    validity_range: interval.before(taker_by),
+    validity_range: interval.between(mock.cancel_by, taker_by),
   }
   validate_spend(setup(), o, Take { taker: taker() }, bet_ref(), tx)
 }

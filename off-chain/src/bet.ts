@@ -375,6 +375,10 @@ export async function take(
   };
   const now = input.now ?? (await nowOf(ctx));
   if (now >= offered.takerBy) throw new Error("the offer is out of time");
+  const cancelBy = q.datum.question.cancelBy;
+  let from = slotStart(ctx.builder, cancelBy);
+  if (from < cancelBy) from = ctx.builder.timeAt(ctx.builder.slotAt(cancelBy) + 1);
+  if (now < from) throw new Error("bets on this question open at its cancel time, when it can no longer be taken back");
   const until = Math.min(offered.takerBy, now + ctx.timing.takeTtlMs);
   const built = await build(
     ctx,
@@ -387,7 +391,7 @@ export async function take(
         value: { lovelace: 2n * offered.stake },
         datum: { type: "inline", data: betToData(matched) },
       }),
-      validity({ until }),
+      validity({ from, until }),
     ],
     payer,
   );

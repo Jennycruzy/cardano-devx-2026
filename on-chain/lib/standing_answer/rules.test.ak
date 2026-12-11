@@ -7,7 +7,7 @@ use cardano/assets.{add, from_asset, from_lovelace, lovelace_of}
 use cardano/transaction.{InlineDatum, Output, Transaction}
 use standing_answer/mock.{
   answer_by, answer_tx, answered_at, answered_datum, answerer, ask_tx, bond,
-  event_time, fee, fee_address, final_datum, finalise_tx, name, open_datum,
+  cancel_by, event_time, fee, fee_address, final_datum, finalise_tx, name, open_datum,
   other_person, plain_input, policy, question, question_input, question_output,
   question_ref, record_ada, ref, requester, reward, seed_ref, settings_policy,
   settings_token, spending, terms, window, with_tag,
@@ -68,7 +68,7 @@ fn cancelled_datum(datum: AnswerDatum) -> AnswerDatum {
 /// question is kept as a void record and the reward goes back.
 fn cancel_tx() -> Transaction {
   Transaction {
-    ..spending(open_datum(), reward + record_ada, 1000, event_time - 1000),
+    ..spending(open_datum(), reward + record_ada, 1000, cancel_by - 1000),
     outputs: [
       mock.question_output(cancelled_datum(open_datum()), record_ada),
       mock.payout(requester(), reward),
@@ -336,9 +336,26 @@ test cancel_while_answers_can_still_come_fails() fail {
   )
 }
 
-test cancel_at_the_event_time_fails() fail {
+test cancel_at_the_cancel_time_fails() fail {
   let tx = cancel_tx()
-  do_cancel(Transaction { ..tx, validity_range: interval.before(event_time) })
+  do_cancel(Transaction { ..tx, validity_range: interval.before(cancel_by) })
+}
+
+test cancel_after_the_cancel_time_but_before_the_event_fails() fail {
+  let tx = cancel_tx()
+  do_cancel(
+    Transaction {
+      ..tx,
+      validity_range: interval.between(cancel_by - 10, event_time - 10),
+    },
+  )
+}
+
+test cancel_one_millisecond_before_the_cancel_time_works() {
+  let tx = cancel_tx()
+  do_cancel(
+    Transaction { ..tx, validity_range: interval.before(cancel_by - 1) },
+  )
 }
 
 test cancel_by_someone_else_fails() fail {

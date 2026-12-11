@@ -19,6 +19,7 @@ const base: Omit<AnswerDatum, "state"> = {
     requester: key,
     reward: 100_000_000n,
     answerBy: 1_700_003_600_000,
+    cancelBy: 1_700_000_000_000,
   },
   terms: {
     answerWindow: 30_000,

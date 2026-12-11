@@ -134,7 +134,7 @@ pub fn take_tx() -> Transaction {
       question_ref(question_in(mock.answered_datum(mock.answered_at()).state)),
     ],
     outputs: [bet_output(matched(), 2 * stake)],
-    validity_range: interval.before(taker_by - 1000),
+    validity_range: interval.between(mock.cancel_by, taker_by - 1000),
   }
 }
 

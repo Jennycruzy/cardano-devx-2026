@@ -114,6 +114,7 @@ export async function askNow(w: World, size: Size = "normal"): Promise<string> {
     text: fields.text,
     source: fields.source,
     eventTime: slotStart(w.env.builder, now - 5_000),
+    cancelBy: slotStart(w.env.builder, now - 5_000),
     voidRule: fields.voidRule,
     requester: await payerAddress(ctx, w.actors.requester),
     reward: REWARD,
@@ -228,6 +229,7 @@ async function askLater(w: World): Promise<string> {
     text: "Will it rain?",
     source: "the weather office",
     eventTime: slotStart(w.env.builder, now + 3_600_000),
+    cancelBy: slotStart(w.env.builder, now + 40_000),
     voidRule: "void if unclear",
     requester: await payerAddress(ctx, w.actors.requester),
     reward: REWARD,
@@ -250,16 +252,24 @@ export async function cancelled(w: World) {
   expect((await lovelaceAt(w.env, requester)) - before).toBeGreaterThan(REWARD - 2_000_000n);
 }
 
-/** A bet is made on an open question, then the requester cancels it: the bet is refunded at once. */
-export async function betOnACancelledQuestion(w: World) {
+/**
+ * A bet can not rest on a question that can still be taken back: taking opens
+ * at the cancel time, and from then on the question can not be cancelled.
+ */
+export async function betsOpenWhereCancellingEnds(w: World) {
   const ctx = ctxOf(w);
+  const market = marketOf(w);
   const id = await askLater(w);
-  const bet = await matchedBet(w, id, "yes");
-  await w.env.send(await cancelAsk(ctx, w.actors.requester, id), "cancel-ask");
-  const built = await settleAndCheck(w, bet, "void");
-  expect(paidTo(built, await payerAddress(ctx, w.actors.requester))).toBe(STAKE);
-  expect(paidTo(built, await payerAddress(ctx, w.actors.keeper))).toBe(STAKE);
-  expect(paidTo(built, w.protocol.feeAddress)).toBe(0n);
+  const q = await requireQuestion(ctx, id);
+  const takerBy = (await chainNow(w.env.fetcher)) + 3_600_000;
+  const made = await offer(ctx, market, w.actors.requester, { questionId: id, side: "yes", stake: STAKE, takerBy });
+  await w.env.send(made, "bet-offer");
+  const listed = await betCreatedBy(w, market, made.txHash);
+  await expect(take(ctx, market, w.actors.keeper, listed)).rejects.toThrow(/cancel time/);
+  await w.env.waitUntil(q.datum.question.cancelBy + 1_000);
+  const { built } = await take(ctx, market, w.actors.keeper, listed);
+  await w.env.send(built, "bet-take");
+  await expect(cancelAsk(ctx, w.actors.requester, id)).rejects.toThrow(/cancel time has passed/);
 }
 
 /** What the court needs before it can decide: a disputed answer and the poll. */
@@ -421,6 +431,7 @@ export async function settingsChange(w: World, deployer: import("@meshsdk/core")
     text: "Did the test run?",
     source: "the test log",
     eventTime: slotStart(env.builder, now - 5_000),
+    cancelBy: slotStart(env.builder, now - 5_000),
     voidRule: "void if the log is missing",
     requester: await payerAddress(ctx, actors.requester),
     reward: REWARD,

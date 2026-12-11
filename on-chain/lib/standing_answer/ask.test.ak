@@ -76,6 +76,18 @@ test negative_event_time_fails() fail {
   with_question(Question { ..question(), event_time: -1 })
 }
 
+test cancel_by_after_the_event_time_fails() fail {
+  with_question(Question { ..question(), cancel_by: event_time + 1 })
+}
+
+test cancel_by_equal_to_the_event_time_ok() {
+  with_question(Question { ..question(), cancel_by: event_time })
+}
+
+test negative_cancel_by_fails() fail {
+  with_question(Question { ..question(), cancel_by: -1 })
+}
+
 test event_time_equal_to_deadline_fails() fail {
   with_question(Question { ..question(), event_time: answer_by })
 }

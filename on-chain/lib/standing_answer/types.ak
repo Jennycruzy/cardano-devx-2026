@@ -54,6 +54,10 @@ pub type Question {
   reward: Lovelace,
   /// POSIX milliseconds. The last moment an answer can be given.
   answer_by: Int,
+  /// POSIX milliseconds, at or before the event time. The requester can take
+  /// the question back only before this time, and bets can be taken only at
+  /// or after it, so a bet never rests on a question that can still vanish.
+  cancel_by: Int,
 }
 
 pub type Resolution {

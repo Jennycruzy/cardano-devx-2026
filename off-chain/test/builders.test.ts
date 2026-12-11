@@ -64,6 +64,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
       text: "Will it happen?",
       source: "the news",
       eventTime: slotStart(env.builder, now + 600_000),
+      cancelBy: slotStart(env.builder, now + 300_000),
       voidRule: "void if unclear",
       requester: await payerAddress(ctx, w.actors.requester),
       reward: 100_000_000n,
@@ -87,10 +88,10 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     await failsWith("cancel after answer", "only an open question can be cancelled", cancelAsk(ctxOf(w), w.actors.requester, id));
   });
 
-  it("cancel_between_event_and_deadline_is_not_valid", async () => {
+  it("cancel_after_the_cancel_time_is_refused_by_the_builder", async () => {
     const w = await world();
     const id = await askNow(w);
-    await failsWith("cancel during the answering time", "not valid yet", env.send(await cancelAsk(ctxOf(w), w.actors.requester, id)));
+    await expect(cancelAsk(ctxOf(w), w.actors.requester, id)).rejects.toThrow(/cancel time has passed/);
   });
 
   it("finalise_before_the_window_closes_is_not_valid", async () => {

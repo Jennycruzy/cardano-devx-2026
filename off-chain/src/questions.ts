@@ -164,6 +164,9 @@ export async function ask(
   question: Question,
   seed?: { txHash: string; outputIndex: number },
 ): Promise<{ built: BuiltTx; id: string; pending: SettingsState["pending"] }> {
+  if (question.cancelBy > question.eventTime || question.cancelBy < 0) {
+    throw new Error("cancelBy must be at or before the event time");
+  }
   const settings = await fetchSettings(ctx);
   const terms = settings.state.terms;
   assertTermsNameOurEffects(terms, ctx.scripts);
@@ -195,7 +198,7 @@ export async function ask(
 // ------------------------------------------------------------- cancel ask
 
 /**
- * Take an unanswered question back: before its event time, or after the last
+ * Take an unanswered question back: before its cancel time, or after the last
  * moment to answer. The reward returns to the requester, who must sign. The
  * question stays as a settled void record, so bets that rely on it settle as
  * refunds at once.
@@ -211,10 +214,13 @@ export async function cancelAsk(
   const { question } = q.datum;
   const t = now ?? (await nowOf(ctx));
   const window =
-    t < question.eventTime
+    t < question.cancelBy
       ? // a short window: a bound far ahead can not be turned into a time by the node
-        validity({ until: Math.min(question.eventTime - 1, t + ctx.timing.answerTtlMs) })
+        validity({ until: Math.min(question.cancelBy - 1, t + ctx.timing.answerTtlMs) })
       : validity({ from: question.answerBy + 1 });
+  if (t >= question.cancelBy && t <= question.answerBy) {
+    throw new Error("the cancel time has passed: a question can be taken back only before it, or after the last moment to answer");
+  }
   const record: State = { kind: "final", answer: "void", evidenceUrl: "", how: "cancelled" };
   return build(
     ctx,

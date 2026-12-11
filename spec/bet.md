@@ -48,6 +48,8 @@ Every spend:
 
 - The question is a reference input holding its token at the answer address,
   and its state is not `Final`.
+- The validity range starts at or after the question's `cancel_by`, so a bet
+  never rests on a question its requester can still take back.
 - `side` is Yes or No.
 - `min_stake <= stake` (2 ada) and
   `stake <= terms.bond * terms.max_bet_per_bond_bps / 10000`.
@@ -118,11 +120,10 @@ leaves the script, it can always be shown.
 - `settle_by` is not the latest time a record can exist: finalising has only a
   lower bound, so a record may appear after it. That is why Timeout needs the
   question shown open or disputed rather than only "no record".
-- A requester can cancel a question before its event time even when bets on
-  it exist. The bets then settle as void and each side gets its stake back; a
-  maker who is also the requester can use this to leave a bet that turned bad,
-  at the cost of the other side's wait for the refund and of the fee-free
-  void. Front ends should show "the asker can cancel until the event time".
+- A question can be cancelled only before its `cancel_by`, and bets can be
+  taken only from it, so no matched bet exists on a question that can still
+  vanish. After the answer deadline with no answer a cancel records void, the
+  same result as expiry.
 - A payout to a Plutus V1 script address can not spend an inline datum; use a
   key or a V2 or V3 script address.
 - The Matched output keeps the offer's stake credential, so the maker's stake

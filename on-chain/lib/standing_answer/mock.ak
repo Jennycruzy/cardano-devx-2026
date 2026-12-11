@@ -30,6 +30,7 @@ pub const proposal_policy =
 pub const event_time = 1_000_000_000
 
 pub const answer_by = 1_086_400_000
+pub const cancel_by = 900_000_000
 
 pub const window = 3_600_000
 
@@ -115,6 +116,7 @@ pub fn question() -> Question {
     requester: requester(),
     reward,
     answer_by,
+    cancel_by,
   }
 }
 

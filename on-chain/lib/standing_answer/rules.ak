@@ -197,6 +197,8 @@ fn question_ok(q: Question) -> Bool {
     q.reward <= max_amount,
     q.event_time >= 0,
     q.event_time < q.answer_by,
+    q.cancel_by >= 0,
+    q.cancel_by <= q.event_time,
     q.answer_by < max_millis,
     bytearray.length(q.text) <= max_text_bytes,
     bytearray.length(q.source) <= max_source_bytes,
@@ -314,8 +316,8 @@ fn cancel_ask(own: Own, tx: Transaction) -> Bool {
   expect Open = own.datum.state
   let q = own.datum.question
   let Transaction { validity_range, extra_signatories, withdrawals, .. } = tx
-  let before_event = when validity_range.upper_bound.bound_type is {
-    Finite(upper) -> upper < q.event_time
+  let before_cancel_by = when validity_range.upper_bound.bound_type is {
+    Finite(upper) -> upper < q.cancel_by
     _ -> False
   }
   let after_deadline = when validity_range.lower_bound.bound_type is {
@@ -324,7 +326,7 @@ fn cancel_ask(own: Own, tx: Transaction) -> Bool {
   }
   let (out, next) = continuation(own, tx)
   and {
-    before_event || after_deadline,
+    before_cancel_by || after_deadline,
     authorization.is_authorized(
       q.requester.payment_credential,
       extra_signatories,
