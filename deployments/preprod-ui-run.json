@@ -135,5 +135,13 @@
     "paidToWinnerLovelace": "4000000",
     "winner": "alice (YES; the answer was YES)",
     "matches": true
+  },
+  "betKeeperSettleSecondPair": {
+    "tx": "2c66af5507c78229dd37a31eca546ca20bf87cb874cd6a0b5cc3d8f19827b418",
+    "settledBy": "keeper wallet, before the UI button was clicked",
+    "bettors": "erin (YES, winner) and frank (NO)",
+    "potLovelace": "4000000",
+    "paidToWinnerLovelace": "4000000",
+    "shownInApp": "My bets > Paid out: 4 ADA received, with the transaction link"
   }
 }
