@@ -30,6 +30,8 @@ import {
   marketOf,
   paidTo,
   askNow,
+  askBettable,
+  afterEvent,
   courtSettingsAreFixed,
   courtTokenIsCapped,
   deployResumes,
@@ -248,7 +250,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
 
   it("a_bet_over_the_cap_is_refused_by_the_builder_and_by_the_script", async () => {
     const w = await world();
-    const id = await askNow(w);
+    const id = await askBettable(w);
     const ctx = ctxOf(w);
     const market = marketOf(w);
     const takerBy = (await chainNow(env.fetcher)) + 3_600_000;
@@ -281,12 +283,30 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
 
   it("a_bet_on_a_settled_question_can_not_be_taken", async () => {
     const w = await world();
-    const id = await askNow(w);
+    const id = await askBettable(w);
     const { ctx, market, bet } = await offered(w, id);
+    await afterEvent(w, id);
     const at = await answerAs(w, id, "yes");
     env.sim.advanceTo(at + ANSWER_WINDOW);
     await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");
     await failsWith("take after the record", "already settled", take(ctx, market, w.actors.keeper, bet));
+  });
+
+  it("a_bet_can_not_be_taken_once_an_answer_is_posted", async () => {
+    const w = await world();
+    const id = await askBettable(w);
+    const { ctx, market, bet } = await offered(w, id);
+    await afterEvent(w, id);
+    await answerAs(w, id, "yes");
+    await failsWith("take after the answer", "already has an answer", take(ctx, market, w.actors.keeper, bet));
+  });
+
+  it("a_bet_can_not_be_taken_after_the_event_time", async () => {
+    const w = await world();
+    const id = await askBettable(w);
+    const { ctx, market, bet } = await offered(w, id);
+    await afterEvent(w, id);
+    await failsWith("take after the event", "event time has passed", take(ctx, market, w.actors.keeper, bet));
   });
 
   it("an_offer_that_can_never_be_taken_is_refused_by_the_builder", async () => {
@@ -328,7 +348,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
 
   it("a_bet_is_not_settled_before_the_question", async () => {
     const w = await world();
-    const id = await askNow(w);
+    const id = await askBettable(w);
     const { ctx, market, bet } = await offered(w, id);
     const { built } = await take(ctx, market, w.actors.keeper, bet);
     await env.send(built, "bet-take");
@@ -338,7 +358,7 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
 
   it("a_matched_bet_is_refunded_once_the_question_never_settled", async () => {
     const w = await world();
-    const id = await askNow(w);
+    const id = await askBettable(w);
     const { ctx, market, bet } = await offered(w, id);
     const { built, matched } = await take(ctx, market, w.actors.keeper, bet);
     await env.send(built, "bet-take");
@@ -354,11 +374,12 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
 
   it("a_bet_whose_question_has_a_record_is_not_refunded", async () => {
     const w = await world();
-    const id = await askNow(w);
+    const id = await askBettable(w);
     const { ctx, market, bet } = await offered(w, id);
     const { built, matched } = await take(ctx, market, w.actors.keeper, bet);
     await env.send(built, "bet-take");
     const live = (await findBets(ctx, market)).find((b) => b.utxo.input.txHash === built.txHash)!;
+    await afterEvent(w, id);
     const at = await answerAs(w, id, "no");
     env.sim.advanceTo(at + ANSWER_WINDOW);
     await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");

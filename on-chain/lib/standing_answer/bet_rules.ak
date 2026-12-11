@@ -26,7 +26,7 @@ use standing_answer/bet_types.{
 }
 use standing_answer/read
 use standing_answer/rules.{address_ok, min_fee}
-use standing_answer/types.{Final, Verdict, Void}
+use standing_answer/types.{Open, Verdict, Void}
 
 /// Smallest stake. Keeps every payout a valid output.
 pub const min_stake = 2_000_000
@@ -159,10 +159,7 @@ fn take(
     tx.reference_inputs,
   )
   let terms = question.terms
-  let still_open = when question.state is {
-    Final { .. } -> False
-    _ -> True
-  }
+  let still_open = question.state == Open
   expect Finite(upper) = tx.validity_range.upper_bound.bound_type
   expect Finite(lower) = tx.validity_range.lower_bound.bound_type
   expect [out] = list.filter(
@@ -178,6 +175,7 @@ fn take(
     stake >= min_stake,
     stake * 10_000 <= terms.bond * terms.max_bet_per_bond_bps,
     upper <= taker_by,
+    upper <= question.question.event_time,
     terms.max_court <= margin,
     match(own.output.value, from_lovelace(stake), ==),
     setup.fee_bps >= 0,

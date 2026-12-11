@@ -124,6 +124,35 @@ export async function askNow(w: World, size: Size = "normal"): Promise<string> {
   return id;
 }
 
+/**
+ * Ask a question whose event is a minute away and can already be bet on, so
+ * an offer can be taken before the event; `afterEvent` then waits for the
+ * event so it can be answered.
+ */
+export async function askBettable(w: World, size: Size = "normal"): Promise<string> {
+  const ctx = ctxOf(w);
+  const now = await chainNow(w.env.fetcher);
+  const fields = await questionFields(w, size);
+  const { built, id } = await ask(ctx, w.actors.requester, {
+    text: fields.text,
+    source: fields.source,
+    eventTime: slotStart(w.env.builder, now + 60_000),
+    cancelBy: slotStart(w.env.builder, now - 5_000),
+    voidRule: fields.voidRule,
+    requester: await payerAddress(ctx, w.actors.requester),
+    reward: REWARD,
+    answerBy: slotStart(w.env.builder, now + 3_600_000),
+  });
+  await w.env.send(built, "ask");
+  return id;
+}
+
+/** Wait until a question's event has passed, so it can be answered. */
+export async function afterEvent(w: World, id: string): Promise<void> {
+  const q = await requireQuestion(ctxOf(w), id);
+  await w.env.waitUntil(q.datum.question.eventTime + 1_000);
+}
+
 export async function answerAs(w: World, id: string, verdict: Verdict, size: Size = "normal"): Promise<number> {
   const fields = await questionFields(w, size);
   const { built, at } = await answer(ctxOf(w), w.actors.answerer, id, {
@@ -280,9 +309,9 @@ export async function betsOpenWhereCancellingEnds(w: World) {
 }
 
 /** What the court needs before it can decide: a disputed answer and the poll. */
-async function openDispute(w: World, size: Size, positions: bigint[]) {
+async function openDispute(w: World, size: Size, positions: bigint[], asked?: string) {
   const ctx = ctxOf(w);
-  const id = await askNow(w, size);
+  const id = asked ?? (await askNow(w, size));
   await answerAs(w, id, "yes", size); // the answer is wrong on purpose
   const held = await stakePositions(w, ...positions);
   const { built: disputeTx, pollId } = await dispute(ctx, w.actors.judge, id, held[0]!);
@@ -295,10 +324,10 @@ async function openDispute(w: World, size: Size, positions: bigint[]) {
 }
 
 /** A dispute taken as far as a tallied poll: voted, ended, counted, waiting for its tally stage to close. */
-export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = "normal") {
+export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = "normal", asked?: string) {
   const ctx = ctxOf(w);
   const { actors, env } = w;
-  const { id, pollId, held, disputeTx } = await openDispute(w, size, [100n, 200n]);
+  const { id, pollId, held, disputeTx } = await openDispute(w, size, [100n, 200n], asked);
 
   await env.send(await acceptDraft(ctx, actors.keeper, await pollOf(w, pollId)), "accept-draft");
 
@@ -813,8 +842,9 @@ export async function betSettles(w: World, how: "unchallenged" | "court no" | "c
   const taker = await payerAddress(ctx, actors.keeper);
 
   if (how === "unchallenged") {
-    const id = await askNow(w);
+    const id = await askBettable(w);
     const bet = await matchedBet(w, id, "yes");
+    await afterEvent(w, id);
     const at = await answerAs(w, id, "yes");
     await env.waitUntil(at + ANSWER_WINDOW);
     await env.send(await finaliseUnchallenged(ctx, actors.keeper, id), "finalise-unchallenged");
@@ -824,9 +854,11 @@ export async function betSettles(w: World, how: "unchallenged" | "court no" | "c
   }
 
   const chosen = how === "court no" ? "no" : "void";
-  const { id, tallyEnd } = await courtUntilTallied(w, chosen);
-  // the question is disputed, not settled: still open to a bet. The maker backs yes.
-  const bet = await matchedBet(w, id, "yes");
+  // the bet is matched while the question is still open; the dispute comes after the event
+  const asked = await askBettable(w);
+  const bet = await matchedBet(w, asked, "yes");
+  await afterEvent(w, asked);
+  const { id, tallyEnd } = await courtUntilTallied(w, chosen, "normal", asked);
   await env.waitUntil(tallyEnd);
   const { built: finaliseTx } = await finaliseByCourt(ctx, actors.keeper, id);
   await env.send(finaliseTx, "finalise-by-court");

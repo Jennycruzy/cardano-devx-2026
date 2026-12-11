@@ -359,6 +359,7 @@ export async function take(
   if (offered.kind !== "offer") throw new Error("only an offer can be taken");
   const q = await requireQuestion(ctx, offered.questionId);
   if (q.datum.state.kind === "final") throw new Error("the question is already settled, so the bet can not be taken");
+  if (q.datum.state.kind !== "open") throw new Error("the question already has an answer, so the offer can not be taken");
   if (lovelaceOf(bet.utxo) !== offered.stake) {
     throw new Error(`the offer holds ${lovelaceOf(bet.utxo)} lovelace, not its stake of ${offered.stake}`);
   }
@@ -375,11 +376,13 @@ export async function take(
   };
   const now = input.now ?? (await nowOf(ctx));
   if (now >= offered.takerBy) throw new Error("the offer is out of time");
+  // an offer can only be taken before the event, so nobody bets on a result that is already known
+  if (now >= q.datum.question.eventTime) throw new Error("the event time has passed, so the offer can not be taken");
   const cancelBy = q.datum.question.cancelBy;
   let from = slotStart(ctx.builder, cancelBy);
   if (from < cancelBy) from = ctx.builder.timeAt(ctx.builder.slotAt(cancelBy) + 1);
   if (now < from) throw new Error("bets on this question open at its cancel time, when it can no longer be taken back");
-  const until = Math.min(offered.takerBy, now + ctx.timing.takeTtlMs);
+  const until = Math.min(offered.takerBy, q.datum.question.eventTime, now + ctx.timing.takeTtlMs);
   const built = await build(
     ctx,
     [

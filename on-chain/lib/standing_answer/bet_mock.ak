@@ -19,7 +19,7 @@ pub const fee_bps = 500
 
 pub const stake = 20_000_000
 
-pub const taker_by = 1_050_000_000
+pub const taker_by = 1_000_000_000
 
 pub fn bet_address() -> Address {
   address.from_script(bet_hash)
@@ -130,9 +130,7 @@ pub fn take_tx() -> Transaction {
   Transaction {
     ..placeholder,
     inputs: [bet_input(offer(), stake), mock.plain_input(mock.ref(20))],
-    reference_inputs: [
-      question_ref(question_in(mock.answered_datum(mock.answered_at()).state)),
-    ],
+    reference_inputs: [question_ref(question_in(mock.open_datum().state))],
     outputs: [bet_output(matched(), 2 * stake)],
     validity_range: interval.between(mock.cancel_by, taker_by - 1000),
   }

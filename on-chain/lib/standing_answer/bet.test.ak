@@ -190,6 +190,41 @@ test take_after_the_offer_expired_fails() fail {
   taking(offer(), tx)
 }
 
+test take_after_the_event_time_fails() fail {
+  // The offer itself allows a later take, the question's event time does not.
+  expect Offer { question_nft, side, maker, stake, .. } = offer()
+  let late = Offer {
+    question_nft,
+    side,
+    maker,
+    stake,
+    taker_by: taker_by + 100_000,
+  }
+  let tx = Transaction {
+    ..take_tx(),
+    validity_range: interval.between(mock.cancel_by, mock.event_time + 1),
+  }
+  taking(late, tx)
+}
+
+test take_once_an_answer_is_posted_fails() fail {
+  let tx = Transaction {
+    ..take_tx(),
+    reference_inputs: [
+      question_ref(question_in(mock.answered_datum(mock.event_time).state)),
+    ],
+  }
+  taking(offer(), tx)
+}
+
+test take_a_disputed_question_fails() fail {
+  let tx = Transaction {
+    ..take_tx(),
+    reference_inputs: [question_ref(question_in(mock.disputed_datum().state))],
+  }
+  taking(offer(), tx)
+}
+
 test take_exactly_at_the_cancel_time_ok() {
   let tx = Transaction {
     ..take_tx(),
@@ -885,9 +920,7 @@ test timeout_with_an_unsettled_question_ok() {
 test timeout_with_a_disputed_question_ok() {
   let tx = Transaction {
     ..timeout_tx(),
-    reference_inputs: [
-      question_ref(question_in(mock.disputed_datum().state)),
-    ],
+    reference_inputs: [question_ref(question_in(mock.disputed_datum().state))],
   }
   timing_out(matched(), tx)
 }
@@ -979,7 +1012,10 @@ test timeout_ignores_a_settled_record_of_another_question_ok() {
   }
   let tx = Transaction {
     ..timeout_tx(),
-    reference_inputs: [question_ref(question_in(mock.open_datum().state)), other],
+    reference_inputs: [
+      question_ref(question_in(mock.open_datum().state)),
+      other,
+    ],
   }
   timing_out(matched(), tx)
 }
