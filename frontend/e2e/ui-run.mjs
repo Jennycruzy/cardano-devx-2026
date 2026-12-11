@@ -24,6 +24,7 @@ async function open(user) {
     executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox"], viewport: { width: 1200, height: 1000 },
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  page.on("response", async (r) => { if (r.status() >= 400) problems.push(`${user} ${r.status()} ${r.url().slice(0, 90)} ${(await r.text().catch(() => "")).slice(0, 700)}`); });
   page.on("pageerror", (e) => problems.push(`${user} pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error") problems.push(`${user} console: ${m.text().slice(0, 300)}`); });
   return { ctx, page, user };
@@ -83,13 +84,23 @@ const phases = {
     await shot(a, "2-replay-before");
     // the court stake shows up once the wallet's balances have loaded
     const lock = a.page.getByRole("button", { name: "Lock court stake" }).first();
-    await lock.waitFor({ timeout: 90_000 }).catch(() => undefined);
+    await lock.waitFor({ timeout: 25_000 }).catch(() => undefined);
     if (await lock.count()) await act(a, "Lock court stake", "Court stake locked", 400_000);
     await a.page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /Challenge this answer/.test(b.textContent) && !b.disabled), null, { timeout: 120_000 });
     await act(a, "Challenge this answer", "Challenged", 500_000);
     await shot(a, "3-replay-challenged");
     await a.page.goto(`${BASE}/app/q/${ids.betQuestion}`);
-    await a.page.locator("#stake").fill("5");
+    await a.page.locator("#stake").fill("2");
+    await act(a, "Bet YES", "Offer placed for YES", 300_000);
+    await shot(a, "4-bet-offered");
+    await record(a);
+    await a.ctx.close();
+  },
+  // user A: only the bet
+  async p1b() {
+    const a = await open("alice");
+    await a.page.goto(`${BASE}/app/q/${ids.betQuestion}`);
+    await a.page.locator("#stake").fill("2");
     await act(a, "Bet YES", "Offer placed for YES", 300_000);
     await shot(a, "4-bet-offered");
     await record(a);
@@ -186,6 +197,7 @@ try {
   say("phase", phase, "ok");
 } catch (e) {
   say("phase", phase, "FAILED:", e.message);
+  for (const f of [0]) void f;
   process.exitCode = 1;
 }
 if (problems.length) console.log("browser problems:\n" + [...new Set(problems)].join("\n"));

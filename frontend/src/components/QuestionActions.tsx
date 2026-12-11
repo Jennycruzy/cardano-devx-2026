@@ -49,7 +49,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
   }, [signer, poll, protocol, w.txLog.length]);
 
   const { datum } = q;
-  const phase = phaseOf(datum, poll, now);
+  const phase = phaseOf(datum, poll, snapshot.chainTime);
   const offers = offersOn(snapshot, q.id, now);
   const takeable = offers.filter((o) => o.datum.maker !== signer?.address);
   const state = datum.state;
@@ -61,7 +61,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
     takeable: takeable.length,
     positions: positions.length,
     voted,
-    now,
+    now: snapshot.chainTime,
     cancelBy: datum.question.cancelBy,
     answerBy: datum.question.answerBy,
   }, poll);

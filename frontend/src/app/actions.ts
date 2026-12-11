@@ -1,9 +1,9 @@
-import type { BuiltTx } from "@meshsdk/core";
+import { output, type BuiltTx } from "@meshsdk/core";
 import { answer, ask, cancelAsk, finaliseUnchallenged, findQuestion, keyHashOf, requireQuestion, type QuestionUtxo } from "@off/questions";
 import { cancelBet, offer, settle, take, timeoutBet, type BetUtxo, type Side } from "@off/bet";
 import { dispute, expire, finaliseByCourt } from "@off/court";
 import {
-  acceptDraft, createStakePositions, endVoting, findCourtSettings, findPoll, findPositions, findVotes, phases,
+  acceptDraft, createStakePosition, endVoting, findCourtSettings, findPoll, findPositions, findVotes, phases,
   tally, vote, winnerOf, type Poll,
 } from "@off/dao";
 import { decodeCourtSettings } from "@off/dao-data";
@@ -23,6 +23,13 @@ import type { Signer } from "./state";
 
 export type Run = (label: string, build: () => Promise<BuiltTx>) => Promise<string>;
 type Env = { p: Protocol; signer: Signer; run: Run };
+
+/**
+ * The chain's own time, from its latest block. The builders default to the later of this and the
+ * local clock; a local clock that runs ahead makes a transaction valid only from a slot the node
+ * has not reached, and it is refused. The block time can only be behind, which is always safe.
+ */
+const chainClock = async (p: Protocol) => Number((await p.provider.get("blocks/latest")).time) * 1000;
 
 const need = <T,>(v: T | null | undefined, msg: string): T => {
   if (v === null || v === undefined) throw new Error(msg);
@@ -44,13 +51,13 @@ export async function askQuestion({ p, signer, run }: Env, question: Omit<Questi
 }
 
 export const cancelQuestion = ({ p, signer, run }: Env, id: string) =>
-  run("Take question back", () => cancelAsk(p.ctx, signer.payer, id));
+  run("Take question back", async () => cancelAsk(p.ctx, signer.payer, id, await chainClock(p)));
 
 export const placeBet = ({ p, signer, run }: Env, input: { questionId: string; side: Side; stake: bigint; takerBy: number }) =>
   run(`Bet ${input.side.toUpperCase()}`, () => offer(p.ctx, requireMarket(p), signer.payer, input));
 
 export const takeBet = ({ p, signer, run }: Env, bet: BetUtxo) =>
-  run("Take offer", async () => (await take(p.ctx, requireMarket(p), signer.payer, bet)).built);
+  run("Take offer", async () => (await take(p.ctx, requireMarket(p), signer.payer, bet, { now: await chainClock(p) })).built);
 
 export const settleBet = ({ p, signer, run }: Env, bet: BetUtxo) =>
   run("Settle bet", async () => (await settle(p.ctx, requireMarket(p), signer.payer, bet)).built);
@@ -62,7 +69,7 @@ export const cancelOffer = ({ p, signer, run }: Env, bet: BetUtxo) =>
   run("Cancel offer", () => cancelBet(p.ctx, requireMarket(p), signer.payer, bet));
 
 export const answerQuestion = ({ p, signer, run }: Env, id: string, verdict: Verdict, evidenceUrl: string) =>
-  run(`Answer ${verdict.toUpperCase()}`, async () => (await answer(p.ctx, signer.payer, id, { answer: verdict, evidenceUrl })).built);
+  run(`Answer ${verdict.toUpperCase()}`, async () => (await answer(p.ctx, signer.payer, id, { answer: verdict, evidenceUrl }, await chainClock(p))).built);
 
 // ------------------------------------------------------------------ court
 
@@ -78,9 +85,15 @@ export async function lockCourtStake({ p, signer, run }: Env): Promise<void> {
   const t = await courtThresholds(p);
   if (!have.some((x) => x.stake >= t.create)) amounts.push(CLAIM_DISPUTE);
   if (!have.some((x) => x.stake >= t.vote && x.stake !== CLAIM_DISPUTE)) amounts.push(CLAIM_VOTE);
-  await createStakePositions(p.ctx, signer.payer, amounts, async (built) => {
-    await run("Lock court stake", async () => built);
-  });
+  // Each position is paid for from a plain-lovelace output, and the change of the one before
+  // carries the remaining court tokens, so a plain output is set apart before each.
+  for (const amount of amounts) {
+    const snap = await p.ctx.builder.readPayer(signer.payer);
+    if (!snap.utxos.some((u) => Object.keys(u.value).length === 1 && BigInt(u.value.lovelace ?? 0) >= 5_000_000n)) {
+      await run("Prepare wallet", () => p.ctx.builder.build([output({ address: signer.address, value: { lovelace: 10_000_000n } })], { payer: signer.payer }));
+    }
+    await run("Lock court stake", async () => (await createStakePosition(p.ctx, signer.payer, amount)).built);
+  }
 }
 
 /** Challenge an answer, then open the vote straight away. */
@@ -94,7 +107,7 @@ export async function challengeAnswer({ p, signer, run }: Env, id: string): Prom
   );
   let pollId = "";
   await run("Challenge answer", async () => {
-    const r = await dispute(p.ctx, signer.payer, id, position);
+    const r = await dispute(p.ctx, signer.payer, id, position, await chainClock(p));
     pollId = r.pollId;
     return r.built;
   });

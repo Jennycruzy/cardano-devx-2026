@@ -16,26 +16,26 @@ const pollWith = (status: unknown): Poll =>
 describe("phaseOf", () => {
   it("follows an unanswered question", () => {
     const d = datum({ kind: "open" });
-    expect(phaseOf(d, undefined, T0 - 1)).toBe("waiting");
-    expect(phaseOf(d, undefined, T0)).toBe("answerable");
-    expect(phaseOf(d, undefined, question.answerBy + 1)).toBe("lapsed");
+    expect(phaseOf(d, undefined, T0 - 1, 0)).toBe("waiting");
+    expect(phaseOf(d, undefined, T0, 0)).toBe("answerable");
+    expect(phaseOf(d, undefined, question.answerBy + 1, 0)).toBe("lapsed");
   });
   it("opens the challenge window at the answer", () => {
     const d = datum({ kind: "answered", at: T0 });
-    expect(phaseOf(d, undefined, T0 + 599_999)).toBe("challengeable");
-    expect(phaseOf(d, undefined, T0 + 600_000)).toBe("closable");
+    expect(phaseOf(d, undefined, T0 + 599_999, 0)).toBe("challengeable");
+    expect(phaseOf(d, undefined, T0 + 600_000, 0)).toBe("closable");
   });
   it("walks the court", () => {
     const d = datum({ kind: "disputed", proposalId: "p" });
-    expect(phaseOf(d, pollWith({ kind: "Draft" }), T0 + 1000)).toBe("court-draft");
-    expect(phaseOf(d, pollWith({ kind: "Voting" }), T0 + 400_000)).toBe("court-voting");
-    expect(phaseOf(d, pollWith({ kind: "Voting" }), T0 + 500_000)).toBe("court-endable");
-    expect(phaseOf(d, pollWith({ kind: "Tally", votes: [] }), T0 + 520_000)).toBe("court-tally");
-    expect(phaseOf(d, pollWith({ kind: "Tally", votes: [] }), T0 + 700_000)).toBe("court-closable");
-    expect(phaseOf(d, undefined, T0)).toBe("court-closable");
+    expect(phaseOf(d, pollWith({ kind: "Draft" }), T0 + 1000, 0)).toBe("court-draft");
+    expect(phaseOf(d, pollWith({ kind: "Voting" }), T0 + 400_000, 0)).toBe("court-voting");
+    expect(phaseOf(d, pollWith({ kind: "Voting" }), T0 + 500_000, 0)).toBe("court-endable");
+    expect(phaseOf(d, pollWith({ kind: "Tally", votes: [] }), T0 + 520_000, 0)).toBe("court-tally");
+    expect(phaseOf(d, pollWith({ kind: "Tally", votes: [] }), T0 + 700_000, 0)).toBe("court-closable");
+    expect(phaseOf(d, undefined, T0, 0)).toBe("court-closable");
   });
   it("is final", () => {
-    expect(phaseOf(datum({ kind: "final" }), undefined, T0)).toBe("final");
+    expect(phaseOf(datum({ kind: "final" }), undefined, T0, 0)).toBe("final");
   });
 });
 
@@ -100,5 +100,14 @@ describe("deadlineOf", () => {
   it("has no clock once settled or when a step is due", () => {
     expect(deadlineOf(datum({ kind: "final" }), undefined, "final")).toBeNull();
     expect(deadlineOf(datum({ kind: "answered", at: T0 }), undefined, "closable")).toBeNull();
+  });
+});
+
+describe("margin", () => {
+  it("can hold a step back past its time", () => {
+    const d = datum({ kind: "answered", at: T0 });
+    expect(phaseOf(d, undefined, T0 + 600_000, 0)).toBe("closable");
+    expect(phaseOf(d, undefined, T0 + 600_000, 15_000)).toBe("challengeable");
+    expect(phaseOf(d, undefined, T0 + 615_000, 15_000)).toBe("closable");
   });
 });

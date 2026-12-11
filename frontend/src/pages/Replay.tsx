@@ -36,6 +36,10 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
         return (s.kind === "answered" || s.kind === "disputed") && (s.answerer === bot || /^Demo: faked result/.test(q.datum.question.text));
       })
     : [];
+  // the newest wrong answer that can still be challenged comes first
+  const rank = (q: QuestionUtxo) => (phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime) === "challengeable" ? 1 : 0);
+  const at = (q: QuestionUtxo) => ("at" in q.datum.state ? q.datum.state.at : 0);
+  fakes.sort((a, b) => rank(b) - rank(a) || at(b) - at(a));
   const past = snapshot.questions.filter((q) => q.datum.state.kind === "final" && (q.datum.state as { how: string }).how === "court");
 
   if (!bot) {
@@ -69,7 +73,7 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
   const { datum } = q;
   const s = datum.state;
   const poll = pollOf(snapshot, q);
-  const phase = phaseOf(datum, poll, now);
+  const phase = phaseOf(datum, poll, snapshot.chainTime);
   const dl = deadlineOf(datum, poll, phase);
   const funded = (w.balances?.lovelace ?? 0n) > 0n;
   const staked = (w.balances?.court ?? 0n) > 0n;

@@ -18,7 +18,15 @@ export type Phase =
   | "court-closable" // the count is final (a winner or none)
   | "final";
 
-export function phaseOf(datum: AnswerDatum, poll: Poll | undefined, now: number): Phase {
+/**
+ * Margin added to the time a step opens. Pages pass the chain's own latest block time, not the
+ * local clock: the node checks a transaction against its latest block, which can lag the wall
+ * clock by a minute, so a step is ready only once the chain has reached it.
+ */
+export const SKEW_MS = 0;
+
+export function phaseOf(datum: AnswerDatum, poll: Poll | undefined, wallNow: number, skew = SKEW_MS): Phase {
+  const now = wallNow - skew;
   const { state, question, terms } = datum;
   switch (state.kind) {
     case "open":

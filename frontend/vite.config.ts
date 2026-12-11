@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
+// DEV_FAUCET=<url> sends /api/faucet to a running server.mjs while developing
+const faucetProxy: Record<string, any> = process.env.DEV_FAUCET ? { "/api/faucet": { target: process.env.DEV_FAUCET, changeOrigin: true } } : {};
 const koiosProxy = {
   "/api/koios": {
     target: "https://preprod.koios.rest",
@@ -33,7 +35,7 @@ export default defineConfig({
     ],
   },
   // in development and preview, the same pass-through the hosted site has
-  server: { fs: { allow: [here("..")] }, proxy: koiosProxy },
+  server: { fs: { allow: [here("..")] }, proxy: { ...koiosProxy, ...faucetProxy } as Record<string, any> },
   preview: { proxy: koiosProxy },
   build: { target: "es2022", chunkSizeWarningLimit: 4000, commonjsOptions: { strictRequires: true } },
   test: { environment: "node", include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.ts"] },

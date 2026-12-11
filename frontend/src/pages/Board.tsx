@@ -30,7 +30,7 @@ export default function Board() {
           const live = liveQuestions(snapshot);
           const rows = (filter === "settled" ? settledQuestions(snapshot) : live).filter((q) => {
             if (filter === "all" || filter === "settled") return true;
-            const ph = phaseOf(q.datum, pollOf(snapshot, q), now);
+            const ph = phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime);
             if (filter === "answer") return ph === "answerable" || ph === "waiting";
             if (filter === "challenge") return ph === "challengeable" || ph === "closable";
             return ph.startsWith("court");

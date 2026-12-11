@@ -1,0 +1,69 @@
+{
+  "network": "preprod",
+  "steps": {
+    "ask-bet-question": "7e148dda5620e934f55ac2f3dfaf975398e1638a3aec3a27fc2b5da420f520bd",
+    "ask-replay-question": "c782613d82cb13d15a992f88cb4aff947a226ff117cadc884061f7e32a19ffea",
+    "bot-wrong-answer": "b9c60397a3fab212508639378df6c180e00a39d19d1835e2c04a4b1037eebe77",
+    "ask-replay-question-2": "0e8a8c984b2f2e705574fc3fc386d33ec23fb299cce868936a4b8cbb0208a6fe",
+    "bot-wrong-answer-2": "6d40251990cb33342b97d3d9feb8246b404da9742a6be7dda8dbf9a550ed7ff3",
+    "bot-right-answer": "ea0503af7d599671483071ca222d412a9fe1872fcab0c29ba4a813f45f3b9da3"
+  },
+  "ui": {
+    "alice": [
+      {
+        "step": "Test ADA from the faucet",
+        "tx": "7c60ac88176137e03272e8af2effb4dfd38abeee386143133378cbfb2b10d5cb"
+      },
+      {
+        "step": "Lock court stake",
+        "tx": "116df654f95c3ca8d0aef33ecea051744d644cb33212ca6a0c17ff5123b7107c"
+      },
+      {
+        "step": "Prepare wallet",
+        "tx": "ea0bbe953315641a88f889b88df0b04f738b06386133170885a89176c8aa3af1"
+      },
+      {
+        "step": "Lock court stake",
+        "tx": "51a85384df91d360791a23ed5158227553571a1b3d30c959baa844b02b6635ae"
+      },
+      {
+        "step": "Challenge answer",
+        "tx": "fad4d9bab2824d5ae49855a1b4a05bbcb276b1c6da59ee2acac7df4c17cc9bc1"
+      },
+      {
+        "step": "Open the vote",
+        "tx": "dd4c3496898920f332077409bc03971e970c778268c47a733336c960853b2084"
+      },
+      {
+        "step": "Vote NO",
+        "tx": "1b15307f0bff394220cbed494fc7f654dc68e929d5bc2da073bcb4994d3510f2"
+      },
+      {
+        "step": "Bet YES",
+        "tx": "9a48189ca8283ae53dc2044c60f56513926948c7618d2a561716ec70591d693b"
+      },
+      {
+        "step": "Close the vote",
+        "tx": "920f29a430d8e978e4fc9d2f7d456fd5019f4dafe50a1d30722e9ee82851099f"
+      },
+      {
+        "step": "Count the votes",
+        "tx": "6fc7b4d65909a3ada8725563dd8faeb7fb69d4b8fe99693054e879d2406f9e81"
+      },
+      {
+        "step": "Settle by the court",
+        "tx": "d04dba39edd370289c31d4d0725767e0eb3f2657de07bd67bc7d6544caff75e7"
+      }
+    ],
+    "carol": [
+      {
+        "step": "Test ADA from the faucet",
+        "tx": "0b2f2af103f0697490f0cbd9d5337878ab189c574350e9d5c425f26934eb35da"
+      },
+      {
+        "step": "Ask question",
+        "tx": "c3ba2f591dc817c754f56e1417d3100bf7dc584e9815b233cd2a206b8279127e"
+      }
+    ]
+  }
+}

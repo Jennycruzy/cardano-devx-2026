@@ -17,7 +17,7 @@ export const chipKind = (phase: Phase) =>
 /** Remaining time uses the wall clock; the chain time can lag a minute behind it. */
 export function QuestionCard({ q, snapshot, now }: { q: QuestionUtxo; snapshot: Snapshot; now: number }) {
   const poll = pollOf(snapshot, q);
-  const phase = phaseOf(q.datum, poll, now);
+  const phase = phaseOf(q.datum, poll, snapshot.chainTime);
   const dl = deadlineOf(q.datum, poll, phase);
   const offers = offersOn(snapshot, q.id, now);
   const side = (s: "yes" | "no") => {
