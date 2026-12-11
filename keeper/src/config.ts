@@ -12,7 +12,7 @@
 //   TICK_MS             time between rounds (default 60000)
 //   ONCE                1: run one round and stop
 //   REWARD_ADA          reward of each question the question bot asks (default 60)
-//   BET_STAKE_ADA       stake of each bet it offers (default 2.5)
+//   BET_STAKES_ADA      stakes the bot offers its bets at, one after another (default 10,15,20,25)
 //   KEEP_ADA           what the answer bot's wallet keeps; earnings above it go to the question bot (default 1000)
 //   ASK_EVERY_MIN       minutes between batches of questions (default 120)
 //   ASK_LEADS_MIN       how far ahead each question of a batch is due (default 30,60,90)
@@ -29,7 +29,8 @@ export type Config = {
   tickMs: number;
   once: boolean;
   rewardLovelace: bigint;
-  betStakeLovelace: bigint;
+  /** Stakes of the bets the question bot offers; each is cut to the question's cap when that is lower. */
+  betStakesLovelace: bigint[];
   /** What the answer bot's wallet keeps; the rest goes back to the question bot's wallet. */
   keepLovelace: bigint;
   plan: AskPlan;
@@ -57,6 +58,12 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     .split(",")
     .map((s) => Number(s.trim()))
     .filter((n) => Number.isFinite(n) && n > 0);
+  const stakes = (env.BET_STAKES_ADA ?? "10,15,20,25")
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .map(lovelace);
+  if (stakes.length === 0) throw new Error("BET_STAKES_ADA must list positive amounts");
   return {
     network,
     deploymentFile: phrase("DEPLOYMENT_FILE"),
@@ -65,7 +72,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     tickMs: number(env.TICK_MS, 60_000, "TICK_MS"),
     once: (env.ONCE ?? "") === "1",
     rewardLovelace: lovelace(number(env.REWARD_ADA, 60, "REWARD_ADA")),
-    betStakeLovelace: lovelace(number(env.BET_STAKE_ADA, 2.5, "BET_STAKE_ADA")),
+    betStakesLovelace: stakes,
     keepLovelace: lovelace(number(env.KEEP_ADA, 1_000, "KEEP_ADA")),
     plan: {
       everyMs: number(env.ASK_EVERY_MIN, DEFAULT_PLAN.everyMs / 60_000, "ASK_EVERY_MIN") * 60_000,

@@ -71,11 +71,15 @@ async function askOne(rt: Runtime, who: Wallet, kind: Kind, now: number, demo: b
   });
   await rt.send(who, `ask ${id}`, built);
   if (withBet) {
-    await appear(rt, id);
+    const asked = await appear(rt, id);
+    const { bond, maxBetPerBondBps } = asked.datum.terms;
+    const cap = (bond * BigInt(maxBetPerBondBps)) / 10_000n;
+    const stakes = rt.config.betStakesLovelace;
+    const pick = stakes[(Number.parseInt(id.slice(0, 4), 16) || 0) % stakes.length]!;
     const offered = await offer(ctx, rt.market, who.wallet, {
       questionId: id,
       side: sideFor(id),
-      stake: rt.config.betStakeLovelace,
+      stake: pick > cap ? cap : pick,
       takerBy: eventTime,
     });
     await rt.send(who, `bet-offer ${id}`, offered);

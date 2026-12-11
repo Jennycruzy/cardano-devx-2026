@@ -1,0 +1,6 @@
+{
+  "network": "preprod",
+  "steps": {
+    "propose-bond": "2bfb6663e847faa3e3ef084ec1d3b0ee76d54c06014553889d750af62858a857"
+  }
+}
