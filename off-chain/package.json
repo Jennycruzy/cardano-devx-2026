@@ -33,7 +33,8 @@
     "deploy": "tsx scripts/deploy.ts",
     "send": "tsx scripts/send.ts",
     "smoke": "tsx scripts/smoke.ts",
-    "smoke-court": "tsx scripts/smoke-court.ts"
+    "smoke-court": "tsx scripts/smoke-court.ts",
+    "lock-court-token": "tsx scripts/lock-court-token.ts"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",

@@ -36,6 +36,13 @@ export function courtTokenScript(seed: OutRef, cap: bigint): Script {
   return { code, version: "V3", hash: resolveScriptHash(code, "V3") };
 }
 
+/** The script that has no spending path: what is sent to its address can never be spent. */
+export function lockedForeverScript(): Script {
+  // applied with no parameters so the code is encoded as the ledger hashes it
+  const code = applyParamsToScript(findValidator(requireBlueprint(), "locked_forever.locked_forever.spend"), []);
+  return { code, version: "V3", hash: resolveScriptHash(code, "V3") };
+}
+
 /** The policy id and name of the court token a seed and cap make. */
 export function courtTokenOf(seed: OutRef, cap: bigint) {
   return { policyId: courtTokenScript(seed, cap).hash, name: COURT_TOKEN_NAME };
