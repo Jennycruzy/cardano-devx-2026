@@ -15,6 +15,12 @@ export type DeploymentRecord = {
   refs: RefScripts;
   /** Every script's hash and address, for readers of the record. */
   scripts?: Record<string, { hash: string; address: string }>;
+  /** The fee the bet market is derived with. */
+  bet?: { feeBps: number; feeAddress: string };
+  /** The address of the demo answering bot. */
+  demo?: { botAddress: string };
+  /** The court token a stake is made of, as policy id and asset name (hex). */
+  courtStake?: { policyId: string; assetName: string };
 };
 
 const BIGINT_FIELDS = ["create", "cosign", "accept", "vote", "execute"] as const;

@@ -116,5 +116,16 @@
       "hash": "713d40660a7119843310f93efb491ffe6cee49c01cf1f84bc267b23d",
       "address": "stake_test17pcn6srxpfc3nppnzruna76frllxemjfcqw0r7ztcfnmy0gk0xlpp"
     }
+  },
+  "bet": {
+    "feeBps": 100,
+    "feeAddress": "addr_test1qrgg0ywdercyuqspvhq3npv66pxfjdxyff364fng40hqkw0vwpxvfxz9c4ydj7s309ehctq2zp8tm4cmhru4p2dtyaqqpyjsmx"
+  },
+  "demo": {
+    "botAddress": "addr_test1qrhth3u7kvgjvgyq9c4s7s32qmhgnekumhsx0nckm97xd7qynxkdfkag7f4j7gjxf0sudm0de09x9q0edu8ys3ss55wsdfkcqh"
+  },
+  "courtStake": {
+    "policyId": "82105e8c395a2479410efb7e07cce1f00d2cd6502d0ad3d3ee4ab7e4",
+    "assetName": "74434f555254"
   }
 }
