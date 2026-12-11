@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+
+import { backoffMs, isTransient, runForever } from "../src/loop.ts";
+
+describe("what counts as a struggling service", () => {
+  it.each(["Koios answered 429", "HTTP 503 Service Unavailable", "connect ECONNRESET", "fetch failed", "request timed out", "Too Many Requests"])(
+    "waits on: %s",
+    (message) => expect(isTransient(new Error(message))).toBe(true),
+  );
+
+  it.each(["script evaluation failed: Spend[0] failed", "the question is not answered", "no input of 4296 lovelace"])(
+    "does not wait on: %s",
+    (message) => expect(isTransient(new Error(message))).toBe(false),
+  );
+});
+
+describe("the wait between rounds", () => {
+  it("is the normal wait while all goes well", () => {
+    expect(backoffMs(0, 60_000)).toBe(60_000);
+  });
+
+  it("doubles with each failed round and stops at ten minutes", () => {
+    expect(backoffMs(1, 60_000)).toBe(120_000);
+    expect(backoffMs(2, 60_000)).toBe(240_000);
+    expect(backoffMs(3, 60_000)).toBe(480_000);
+    expect(backoffMs(4, 60_000)).toBe(600_000);
+    expect(backoffMs(20, 60_000)).toBe(600_000);
+  });
+});
+
+describe("running rounds", () => {
+  it("backs off after a struggling round and returns to the normal wait after a good one", async () => {
+    const waits: number[] = [];
+    const outcomes = [{ transient: true }, { transient: true }, { transient: false }, { transient: false }];
+    let i = 0;
+    await runForever(async () => outcomes[i++]!, 1_000, {
+      sleep: async (ms) => void waits.push(ms),
+      stop: () => i >= outcomes.length,
+    });
+    expect(waits).toEqual([2_000, 4_000, 1_000, 1_000]);
+  });
+
+  it("treats a round that throws as a failure and goes on", async () => {
+    const waits: number[] = [];
+    const lines: string[] = [];
+    let i = 0;
+    await runForever(
+      async () => {
+        i++;
+        if (i === 1) throw new Error("Koios answered 503");
+        if (i === 2) throw new Error("the bet is gone");
+        return { transient: false };
+      },
+      1_000,
+      { sleep: async (ms) => void waits.push(ms), stop: () => i >= 3, log: (l) => lines.push(l) },
+    );
+    expect(waits).toEqual([2_000, 1_000, 1_000]);
+    expect(lines.some((l) => l.includes("round failed: Koios answered 503"))).toBe(true);
+  });
+});

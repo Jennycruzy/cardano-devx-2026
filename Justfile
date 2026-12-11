@@ -40,6 +40,15 @@ test-frontend:
 frontend:
     @just -f frontend/Justfile dev
 
+# --- Keeper and demo bots (Node) ---
+test-keeper:
+    @echo '{{BOLD + CYAN}}▶ keeper · testing · Vitest{{NORMAL}}'
+    @just -f keeper/Justfile test
+
+# Run the keeper and the demo bots (long-running). Needs KEEPER_MNEMONIC; see keeper/src/config.ts.
+keeper:
+    @just -f keeper/Justfile run
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
@@ -52,12 +61,13 @@ build: build-on-chain build-off-chain build-frontend
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-frontend test-integration
+test: build-on-chain test-on-chain test-off-chain test-frontend test-keeper test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
+    just -f keeper/Justfile clean
     just -f devnet/Justfile clean
     just -f frontend/Justfile clean
     rm -f blueprint/plutus.json

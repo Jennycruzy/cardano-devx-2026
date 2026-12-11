@@ -1,0 +1,21 @@
+{
+  "name": "cardano-devx-2026-keeper",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The keeper and the demo bots for standing-answer: they take the permissionless steps and keep the board alive",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  }
+}

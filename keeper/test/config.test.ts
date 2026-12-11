@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+
+import { readConfig } from "../src/config.ts";
+
+describe("the configuration", () => {
+  it("needs the keeper's phrase and nothing else", () => {
+    expect(() => readConfig({})).toThrow(/KEEPER_MNEMONIC/);
+    const c = readConfig({ KEEPER_MNEMONIC: "a b c" });
+    expect(c.network).toBe("preprod");
+    expect(c.tickMs).toBe(60_000);
+    expect(c.rewardLovelace).toBe(60_000_000n);
+    expect(c.betStakeLovelace).toBe(2_500_000n);
+    expect(c.plan.leadsMin).toEqual([30, 60, 90]);
+    expect(c.mnemonics.asker).toBeUndefined();
+  });
+
+  it("reads the bots' phrases and the schedule from the environment", () => {
+    const c = readConfig({ KEEPER_MNEMONIC: "k", ASKER_MNEMONIC: "x", ANSWERER_MNEMONIC: "y", REPLAY_MNEMONIC: "z", ASK_LEADS_MIN: "20, 45", ASK_EVERY_MIN: "30", ONCE: "1", REPLAY_LEAD_MIN: "12" });
+    expect(c.mnemonics).toEqual({ keeper: "k", asker: "x", answerer: "y", replay: "z" });
+    expect(c.plan).toEqual({ everyMs: 1_800_000, leadsMin: [20, 45] });
+    expect(c.once).toBe(true);
+    expect(c.replayLeadMs).toBe(720_000);
+  });
+
+  it("refuses nonsense", () => {
+    expect(() => readConfig({ KEEPER_MNEMONIC: "k", TICK_MS: "-5" })).toThrow(/TICK_MS/);
+    expect(() => readConfig({ KEEPER_MNEMONIC: "k", CARDANO_NETWORK: "mainnet" })).toThrow(/CARDANO_NETWORK/);
+  });
+});

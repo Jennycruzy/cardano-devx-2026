@@ -1,0 +1,188 @@
+// The three bots that keep the board alive. They act only through the same
+// public builders anyone else uses, from their own wallets.
+
+import { offer } from "../../off-chain/src/bet.ts";
+import { nowOf, slotStart } from "../../off-chain/src/context.ts";
+import { answer, ask, cancelAsk, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
+import { isTransient } from "./loop.ts";
+import {
+  decide,
+  formFor,
+  isDemo,
+  minuteAfter,
+  parseQuestion,
+  sideFor,
+  wrongVerdict,
+  type Kind,
+} from "./questions.ts";
+import { answerable, batchDue, batchTimes, cancelByFor, MINUTE, replayDue } from "./schedule.ts";
+import type { Runtime, Wallet } from "./runtime.ts";
+import type { Sources } from "./sources.ts";
+
+type Log = (line: string) => void;
+
+/** How long a question stays open for its answer after it is due. */
+const ANSWER_WINDOW_AFTER_EVENT_MS = 20 * MINUTE;
+/** Preprod's blocks come about this far apart. */
+const BLOCK_TIME_MS = 20_900;
+
+const mineOf = (questions: QuestionUtxo[], wallet: Wallet, demo: boolean) =>
+  questions.filter((q) => q.datum.question.requester === wallet.address && isDemo(q.datum.question.text) === demo);
+
+const latestEvent = (questions: QuestionUtxo[]) =>
+  questions.length === 0 ? undefined : Math.max(...questions.map((q) => q.datum.question.eventTime));
+
+/** The kinds of one batch: prices and block times in turn, thresholds set near what the sources say now. */
+export async function batchKinds(now: number, times: number[], sources: Sources): Promise<Kind[] | undefined> {
+  const price = (await sources.coingecko())?.value ?? (await sources.kraken())?.value;
+  const tip = (await sources.koiosTip()) ?? (await sources.blockfrostTip());
+  if (price === undefined || tip === undefined) return undefined;
+  const nudges = [0, 0.01, -0.01];
+  return times.map((eventTime, i): Kind =>
+    i % 2 === 0
+      ? { kind: "price", threshold: Math.round(price * (1 + nudges[(i / 2) % 3]!) * 10_000) / 10_000, eventTime }
+      : { kind: "block", height: tip + Math.round((eventTime - now) / BLOCK_TIME_MS), eventTime },
+  );
+}
+
+async function appear(rt: Runtime, id: string): Promise<QuestionUtxo> {
+  for (let i = 0; i < 24; i++) {
+    const found = (await listQuestions(rt.ctx)).find((q) => q.id === id);
+    if (found) return found;
+    await new Promise((r) => setTimeout(r, 5_000));
+  }
+  throw new Error(`question ${id} did not appear`);
+}
+
+async function askOne(rt: Runtime, who: Wallet, kind: Kind, now: number, demo: boolean, withBet: boolean): Promise<string> {
+  const { ctx } = rt;
+  const { text, source, voidRule, eventTime } = formFor(kind, now, demo);
+  const answerBy = eventTime + ANSWER_WINDOW_AFTER_EVENT_MS;
+  const { built, id } = await ask(ctx, who.wallet, {
+    text,
+    source,
+    voidRule,
+    eventTime,
+    answerBy,
+    cancelBy: slotStart(ctx.builder, demo ? eventTime : cancelByFor(now, eventTime)),
+    requester: await payerAddress(ctx, who.wallet),
+    reward: rt.config.rewardLovelace,
+  });
+  await rt.send(who, `ask ${id}`, built);
+  if (withBet) {
+    await appear(rt, id);
+    const offered = await offer(ctx, rt.market, who.wallet, {
+      questionId: id,
+      side: sideFor(id),
+      stake: rt.config.betStakeLovelace,
+      takerBy: eventTime,
+    });
+    await rt.send(who, `bet-offer ${id}`, offered);
+  }
+  return id;
+}
+
+/** The question bot: a few real, checkable questions every couple of hours, each with a small bet on one side. */
+export async function questionBotRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
+  const who = rt.wallets.asker;
+  if (!who) return { transient: false };
+  try {
+    const now = await nowOf(rt.ctx);
+    const questions = await listQuestions(rt.ctx);
+    const mine = mineOf(questions, who, false);
+    for (const q of mine) {
+      if (q.datum.state.kind === "open" && now > q.datum.question.answerBy) {
+        await rt.send(who, `cancel ${q.id}`, await cancelAsk(rt.ctx, who.wallet, q.id));
+      }
+    }
+    if (!batchDue(now, latestEvent(mine), rt.config.plan)) return { transient: false };
+    const kinds = await batchKinds(now, batchTimes(now, rt.config.plan), sources);
+    if (kinds === undefined) {
+      log("question bot: the sources can not be read; no questions this round");
+      return { transient: true };
+    }
+    for (const kind of kinds) await askOne(rt, who, kind, now, false, true);
+    return { transient: false };
+  } catch (error) {
+    log(`question bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    return { transient: isTransient(error) };
+  }
+}
+
+/** The answer bot: answers each due question from the source it names, never a demo question. */
+export async function answerBotRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
+  const who = rt.wallets.answerer;
+  if (!who) return { transient: false };
+  let transient = false;
+  try {
+    const now = await nowOf(rt.ctx);
+    for (const q of await listQuestions(rt.ctx)) {
+      const { text, eventTime, answerBy } = q.datum.question;
+      if (q.datum.state.kind !== "open" || isDemo(text) || !answerable(now, eventTime, answerBy)) continue;
+      const kind = parseQuestion(text);
+      if (kind === undefined) continue;
+      try {
+        const decision = await decide(kind, now, sources);
+        if (decision === undefined) {
+          log(`answer bot: ${q.id} can not be answered from its sources yet`);
+          continue;
+        }
+        const { built } = await answer(rt.ctx, who.wallet, q.id, { answer: decision.verdict, evidenceUrl: decision.evidenceUrl });
+        await rt.send(who, `answer ${q.id} ${decision.verdict}`, built);
+      } catch (error) {
+        log(`answer bot: ${q.id}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+        transient ||= isTransient(error);
+      }
+    }
+  } catch (error) {
+    log(`answer bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    return { transient: isTransient(error) };
+  }
+  return { transient };
+}
+
+/**
+ * The replay bot: on its own demo questions, and only there, it posts a
+ * deliberately wrong answer for visitors to challenge. It keeps one such
+ * question open about every hour.
+ */
+export async function replayBotRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
+  const who = rt.wallets.replay;
+  if (!who) return { transient: false };
+  let transient = false;
+  try {
+    const now = await nowOf(rt.ctx);
+    const mine = mineOf(await listQuestions(rt.ctx), who, true);
+    for (const q of mine) {
+      const { text, eventTime, answerBy } = q.datum.question;
+      if (q.datum.state.kind !== "open") continue;
+      if (now >= answerBy) {
+        await rt.send(who, `cancel ${q.id}`, await cancelAsk(rt.ctx, who.wallet, q.id));
+        continue;
+      }
+      const kind = parseQuestion(text);
+      if (!isDemo(text) || kind === undefined || !answerable(now, eventTime, answerBy)) continue;
+      const truth = await decide(kind, now, sources);
+      const wrong = truth && wrongVerdict(truth.verdict);
+      if (wrong === undefined) continue;
+      const evidenceUrl = `${truth!.evidenceUrl.split("#")[0]}#faked-for-the-demo`;
+      const { built } = await answer(rt.ctx, who.wallet, q.id, { answer: wrong, evidenceUrl });
+      await rt.send(who, `answer-wrong ${q.id} ${wrong}`, built);
+    }
+    if (replayDue(now, latestEvent(mine), rt.config.replayLeadMs, rt.config.replayEveryMs)) {
+      const tip = (await sources.koiosTip()) ?? (await sources.blockfrostTip());
+      if (tip === undefined) {
+        log("replay bot: the chain tip can not be read; no demo question this round");
+        return { transient: true };
+      }
+      const eventTime = minuteAfter(now + rt.config.replayLeadMs);
+      const kind: Kind = { kind: "block", height: tip + Math.round((eventTime - now) / BLOCK_TIME_MS), eventTime };
+      await askOne(rt, who, kind, now, true, false);
+    }
+  } catch (error) {
+    log(`replay bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    transient ||= isTransient(error);
+  }
+  return { transient };
+}
+

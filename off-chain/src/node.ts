@@ -216,6 +216,16 @@ export async function createWalletFromEnv(env: NodeEnv): Promise<{
   return { wallet, provider };
 }
 
+/** A wallet over an existing provider, for several wallets sharing one connection. */
+export async function openWallet(provider: ChainProvider, networkId: 0 | 1, words: string[]): Promise<MeshWallet> {
+  const wallet = new MeshWallet({ networkId, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });
+  await wallet.init();
+  return wallet;
+}
+
+export type { BuiltTx, MeshWallet } from "@meshsdk/core";
+export { TxBuilder } from "@meshsdk/core";
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**

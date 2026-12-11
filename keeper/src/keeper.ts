@@ -1,0 +1,108 @@
+// The keeper: finds what is ready for a permissionless step and takes it.
+
+import { findBets, settle, settleByOf, timeoutBet, type BetUtxo } from "../../off-chain/src/bet.ts";
+import { nowOf } from "../../off-chain/src/context.ts";
+import { expire, finaliseByCourt } from "../../off-chain/src/court.ts";
+import { endVoting, findPoll, findVotes, listPolls, phases, tally, winnerOf, type Poll } from "../../off-chain/src/dao.ts";
+import { finaliseUnchallenged, listQuestions, type QuestionUtxo } from "../../off-chain/src/questions.ts";
+import { isTransient } from "./loop.ts";
+import type { Runtime } from "./runtime.ts";
+import { pickSteps, type BetView, type PollView, type QuestionView, type Snapshot, type Step } from "./steps.ts";
+
+const betKey = (b: BetUtxo) => `${b.utxo.input.txHash}#${b.utxo.input.outputIndex}`;
+
+async function pollView(rt: Runtime, poll: Poll): Promise<PollView> {
+  const { draftEnd, votingEnd, tallyEnd } = phases(poll.datum);
+  const kind = poll.datum.status.kind;
+  const status = kind === "Draft" || kind === "Voting" || kind === "Tally" ? kind : "Tally";
+  const pendingVotes = status === "Tally" ? (await findVotes(rt.ctx, poll.id)).length : 0;
+  return { status, draftEnd, votingEnd, tallyEnd, winner: winnerOf(poll.datum), pendingVotes };
+}
+
+function questionView(q: QuestionUtxo, poll: PollView | undefined): QuestionView {
+  const { state, terms } = q.datum;
+  const base = { id: q.id, answerWindow: terms.answerWindow, maxCourt: terms.maxCourt };
+  switch (state.kind) {
+    case "open":
+      return { ...base, state: { kind: "open" } };
+    case "answered":
+      return { ...base, state: { kind: "answered", at: state.at } };
+    case "disputed":
+      return { ...base, state: { kind: "disputed", at: state.at, poll } };
+    default:
+      return { ...base, state: { kind: "final" } };
+  }
+}
+
+/** What the chain shows now, reduced to what the step picker reads. */
+export async function snapshotOf(rt: Runtime): Promise<{ snapshot: Snapshot; questions: QuestionUtxo[] }> {
+  const now = await nowOf(rt.ctx);
+  const questions = await listQuestions(rt.ctx);
+  const polls = new Map((await listPolls(rt.ctx)).map((p) => [p.id, p] as const));
+  const views: QuestionView[] = [];
+  for (const q of questions) {
+    let poll: PollView | undefined;
+    if (q.datum.state.kind === "disputed") {
+      const found = polls.get(q.datum.state.proposalId);
+      poll = found && (await pollView(rt, found));
+    }
+    views.push(questionView(q, poll));
+  }
+  const bets: BetView[] = [];
+  const byId = new Map(questions.map((q) => [q.id, q] as const));
+  for (const bet of await findBets(rt.ctx, rt.market)) {
+    if (bet.datum.kind !== "matched") continue;
+    const q = byId.get(bet.datum.questionId);
+    bets.push({ key: betKey(bet), questionId: bet.datum.questionId, settleBy: q ? settleByOf(q.datum) : bet.datum.settleBy });
+  }
+  return { snapshot: { now, questions: views, bets }, questions };
+}
+
+/** Run one step. Throws what the builder or the chain refuses. */
+export async function execute(rt: Runtime, step: Step): Promise<string> {
+  const { ctx, market } = rt;
+  const who = rt.wallets.keeper;
+  const payer = who.wallet;
+  switch (step.kind) {
+    case "finalise-unchallenged":
+      return rt.send(who, `finalise-unchallenged ${step.id}`, await finaliseUnchallenged(ctx, payer, step.id));
+    case "finalise-by-court":
+      return rt.send(who, `finalise-by-court ${step.id}`, (await finaliseByCourt(ctx, payer, step.id)).built);
+    case "expire":
+      return rt.send(who, `expire ${step.id}`, await expire(ctx, payer, step.id));
+    case "end-voting":
+    case "tally": {
+      const q = (await listQuestions(ctx)).find((x) => x.id === step.id);
+      if (q === undefined || q.datum.state.kind !== "disputed") throw new Error("the question is no longer disputed");
+      const poll = await findPoll(ctx, q.datum.state.proposalId);
+      if (poll === undefined) throw new Error("the poll is gone");
+      const built =
+        step.kind === "end-voting" ? await endVoting(ctx, payer, poll) : await tally(ctx, payer, poll, await findVotes(ctx, poll.id));
+      return rt.send(who, `${step.kind} ${step.id}`, built);
+    }
+    case "settle":
+    case "timeout": {
+      const bet = (await findBets(ctx, market)).find((b) => betKey(b) === step.key);
+      if (bet === undefined) throw new Error("the bet is gone");
+      const built = step.kind === "settle" ? (await settle(ctx, market, payer, bet)).built : await timeoutBet(ctx, market, payer, bet);
+      return rt.send(who, `${step.kind} ${step.key}`, built);
+    }
+  }
+}
+
+/** One round of the keeper. Returns whether a struggling service was met. */
+export async function keeperRound(rt: Runtime, log: (line: string) => void): Promise<{ transient: boolean }> {
+  const { snapshot } = await snapshotOf(rt);
+  const steps = pickSteps(snapshot);
+  let transient = false;
+  for (const step of steps) {
+    try {
+      await execute(rt, step);
+    } catch (error) {
+      // a step another keeper took first, or one not yet valid, is simply tried again next round
+      log(`skip ${step.kind} ${"id" in step ? step.id : step.key}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+      if (isTransient(error)) transient = true;
+    }
+  }
+  return { transient };
+}

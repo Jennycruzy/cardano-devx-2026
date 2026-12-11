@@ -1,0 +1,17 @@
+# Keeper component: the keeper and the demo bots (Node, uses the off-chain package)
+# Part of standing-answer
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Run the keeper and the bots until stopped. Configuration is read from the
+# environment (see src/config.ts); phrases only from KEEPER_MNEMONIC and the
+# bot variables.
+run: _install
+    @npm run --silent start
+
+test: _install
+    @npm run --silent test
+
+clean:
+    @rm -rf node_modules
