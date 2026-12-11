@@ -79,6 +79,7 @@ const REF_BATCHES = (s: ProtocolScripts): Script[][] => [
   [s.effects.yes, s.effects.no, s.effects.void],
 ];
 
+const ALREADY_REGISTERED = /StakeKeyRegistered|already registered|StakeCredentialAlreadyRegistered|ConwayStakeKeyRegistered/i;
 const UNSUPPORTED = /unsupported|not supported|not implemented/i;
 const NOT_FOUND = /404|not found|not registered/i;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -178,13 +179,6 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
     if (utxo === undefined) throw new Error(`the payer does not hold the seed ${ref.txHash}#${ref.outputIndex}`);
     return utxo;
   };
-  const active = async (script: Script) => {
-    try {
-      return (await input.fetcher.fetchAccountInfo(serializeRewardAddress(script.hash, true, input.networkId))).active === true;
-    } catch {
-      return false;
-    }
-  };
   const recorded = async (step: string) => {
     const hash = input.previous?.steps[step];
     if (hash === undefined) return false;
@@ -199,13 +193,23 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
       (u) => u.output.plutusData !== undefined,
     );
 
+  // Some providers report an unregistered credential as active, so a
+  // registration is tried unless it is on record, and "already registered"
+  // from the chain counts as done.
+  const register = async (step: string, scriptsToRegister: Script[]) => {
+    if (await recorded(step)) return;
+    try {
+      await run(
+        step,
+        await input.builder.build(scriptsToRegister.map((e) => registerWithdrawalScript(e)), { payer, canSelect }),
+      );
+    } catch (e) {
+      if (!ALREADY_REGISTERED.test(messageOf(e))) throw e;
+    }
+  };
+
   // The gate's credential must exist before it can authorise the launch.
-  if (!(await active(scripts.gate)) && !(await recorded("register-gate"))) {
-    await run(
-      "register-gate",
-      await input.builder.build(registerWithdrawalScript(scripts.gate), { payer, canSelect }),
-    );
-  }
+  await register("register-gate", [scripts.gate]);
 
   // The court's settings. Their only authority is the gate, which approves
   // the one transaction that spends the court seed: this one.
@@ -266,15 +270,7 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
   // A court can only end with a winner if the winner's credential is
   // registered. Register all three now.
   const { yes, no, void: none } = scripts.effects;
-  if (!((await active(yes)) && (await active(no)) && (await active(none))) && !(await recorded("register-effects"))) {
-    await run(
-      "register-effects",
-      await input.builder.build(
-        [yes, no, none].map((e) => registerWithdrawalScript(e)),
-        { payer, canSelect },
-      ),
-    );
-  }
+  await register("register-effects", [yes, no, none]);
 
   await assertEffectsRegistered(input.fetcher, input.networkId, scripts, steps["register-effects"]);
 
