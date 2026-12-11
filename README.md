@@ -130,3 +130,28 @@ What each browser wallet did in the app:
 | Library validators inside our tests | Our court tests run the library's real poll and stake validators on the same transaction as ours | [`compose.test.ak`](on-chain/lib/standing_answer/compose.test.ak) |
 | MeshJS Settings builders | Launch, propose, apply and close | [`settings.ts`](off-chain/src/settings.ts), [`deploy.ts`](off-chain/src/deploy.ts) |
 
+## Measured
+
+Run against the current main branch. The CI run on the same commit passed, including the devnet part.
+
+| Suite | Result |
+|---|---|
+| Aiken (`aiken check`, zero warnings) | 2,635 checks, 0 errors. 449 test functions, 22 of them property tests that run many generated cases |
+| Off-chain builders and protocol on a simulated chain | 77 tests passed |
+| Devnet end-to-end on Yaci (runs in CI, 18 scenarios) | 18 passed in CI. Dispute and court verdict for YES, NO and VOID; no votes; draft never accepted; poll closed by a stranger; unchallenged payout; cancel; fake polls and copies of a question; court token cap; court settings immutable; fields at their size limits; bets on a court verdict, on a void question and on an unchallenged answer; authority credential; Settings changes |
+| Frontend (Vitest) | 65 tests passed |
+| Keeper and demo bots (Vitest) | 74 tests passed |
+
+Payouts on preprod match the terms to the lovelace (table above). Of the 18 devnet scenarios, "fields at their size limits" builds a transaction with every text field at its maximum and checks it fits.
+
+## Safe by design
+
+[`SECURITY.md`](SECURITY.md) lists every attack we found or thought of, how the validators stop it, and the test that fails if the stop is removed. It covers the answer validator, the court, the court settings and the gate, the off-chain client, bets, the test court token and the authority credential. A negative test changes exactly one thing from a passing test, so it can only fail for that one reason.
+
+A few examples from the table:
+
+- A poll that ended with no winner cannot be used to settle the question, and a disputed question whose poll was closed by a stranger still expires after a fixed grace period instead of locking forever.
+- A requester cannot cancel a question that bets rest on. Cancelling writes a void record, so every bet on it refunds at once.
+- A challenger cannot reset a wrong answer for free: if the court reaches no result, both bonds go to the sink.
+- A copy of a question datum without the question's token is never accepted in its place.
+
