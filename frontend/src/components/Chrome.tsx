@@ -96,6 +96,7 @@ export function AppLayout() {
             <NavLink to="/app/bets" className={({ isActive }) => (isActive ? "on" : "")}>My bets</NavLink>
             <NavLink to="/app/ask" className={({ isActive }) => (isActive ? "on" : "")}>Ask</NavLink>
             <NavLink to="/app/replay" className={({ isActive }) => (isActive ? "on" : "")}>Replay a faked result</NavLink>
+            <NavLink to="/app/uses" className={({ isActive }) => (isActive ? "on" : "")}>Other contracts</NavLink>
             <NavLink to="/app/how" className={({ isActive }) => (isActive ? "on" : "")}>How it works</NavLink>
           </nav>
           <WalletPill />

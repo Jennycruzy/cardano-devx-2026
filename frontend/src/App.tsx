@@ -9,6 +9,7 @@ import Ask from "./pages/Ask";
 import Replay from "./pages/Replay";
 import How from "./pages/How";
 import Start from "./pages/Start";
+import Uses from "./pages/Uses";
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="bets" element={<Bets />} />
           <Route path="ask" element={<Ask />} />
           <Route path="replay" element={<Replay />} />
+          <Route path="uses" element={<Uses />} />
           <Route path="how" element={<How />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
