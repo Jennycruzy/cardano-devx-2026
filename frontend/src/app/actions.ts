@@ -11,6 +11,7 @@ import { CLAIM_DISPUTE, CLAIM_VOTE } from "@off/court-token";
 import type { Question, Verdict } from "@off/data";
 import { OPTION_OF } from "@off/court";
 
+import { findSpend } from "../chain/payout";
 import { FAUCET_URL } from "../config";
 import { phaseOf } from "../lib/phase";
 import { isFree, pickFor, pickForVote } from "../lib/positions";
@@ -59,8 +60,35 @@ export const placeBet = ({ p, signer, run }: Env, input: { questionId: string; s
 export const takeBet = ({ p, signer, run }: Env, bet: BetUtxo) =>
   run("Take offer", async () => (await take(p.ctx, requireMarket(p), signer.payer, bet, { now: await chainClock(p) })).built);
 
-export const settleBet = ({ p, signer, run }: Env, bet: BetUtxo) =>
-  run("Settle bet", async () => (await settle(p.ctx, requireMarket(p), signer.payer, bet)).built);
+export type Settled = { hash: string; received: bigint; byOthers: boolean };
+
+/**
+ * Pay a matched bet. Anyone may settle it and the keeper does, so the bet can be gone by the time
+ * this runs, or a send can lose the race. Either way the bet is read back and the payout shown.
+ */
+export async function settleBet({ p, signer, run }: Env, bet: BetUtxo): Promise<Settled> {
+  const market = requireMarket(p);
+  const gone = async () => {
+    const live = await p.ctx.fetcher.fetchAddressUTxOs(market.address);
+    return !live.some((u) => u.input.txHash === bet.utxo.input.txHash && u.input.outputIndex === bet.utxo.input.outputIndex);
+  };
+  const paid = async (byOthers: boolean): Promise<Settled> => {
+    for (let i = 0; i < 6; i++) {
+      const spend = await findSpend(market.address, bet.utxo.input, signer.address);
+      if (spend) return { hash: spend.hash, received: spend.received, byOthers };
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+    throw new Error("The bet was paid out, but its transaction is not in the index yet. Look again in a minute.");
+  };
+  if (await gone()) return paid(true);
+  try {
+    const hash = await run("Settle bet", async () => (await settle(p.ctx, market, signer.payer, bet)).built);
+    return { hash, received: (await findSpend(market.address, bet.utxo.input, signer.address))?.received ?? 0n, byOthers: false };
+  } catch (e) {
+    if (await gone()) return paid(true);
+    throw e;
+  }
+}
 
 export const refundBet = ({ p, signer, run }: Env, bet: BetUtxo) =>
   run("Refund bet", () => timeoutBet(p.ctx, requireMarket(p), signer.payer, bet));

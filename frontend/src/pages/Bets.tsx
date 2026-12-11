@@ -1,10 +1,39 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { BetUtxo } from "@off/bet";
 import { useWallet } from "../app/state";
 import * as act from "../app/actions";
 import { Gate } from "../components/Data";
 import { Act, Chip, Empty, TxLink, useToast } from "../components/ui";
+import { paymentsTo, type Payout } from "../chain/payout";
+import type { Protocol } from "../chain/protocol";
 import { ada, short } from "../lib/format";
+
+/** What the bet script has paid to this wallet, whoever sent the payout (the keeper often does). */
+function PaidOut({ protocol, me, refreshKey }: { protocol: Protocol; me: string; refreshKey: number }) {
+  const [rows, setRows] = useState<Payout[] | null>(null);
+  const market = protocol.market?.address;
+  useEffect(() => {
+    let live = true;
+    if (market) paymentsTo(market, me).then((r) => live && setRows(r)).catch(() => live && setRows([]));
+    return () => { live = false; };
+  }, [market, me, refreshKey]);
+  if (!rows || rows.length === 0) return null;
+  return (
+    <>
+      <h2 style={{ marginTop: 40 }}>Paid out</h2>
+      <div className="panel">
+        <table>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.hash}><td>Paid out</td><td>{ada(r.received)} received</td><td className="muted small">{new Date(r.time).toLocaleString()}</td><td style={{ textAlign: "right" }}><TxLink hash={r.hash} /></td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
 
 export default function Bets() {
   const w = useWallet();
@@ -21,6 +50,7 @@ export default function Bets() {
             const mine = snapshot.bets.filter((b) => b.datum.kind === "offer" ? b.datum.maker === me : b.datum.maker === me || b.datum.taker === me);
             const env = { p: protocol, signer: w.signer!, run: w.run };
             const done = (label: string) => (h: string) => say(<>{label} <TxLink hash={h} /></>);
+            const paid = (s: act.Settled, verdict?: string) => say(<>{verdict === "void" ? "Refunded." : s.byOthers ? "Already paid out." : "Paid out."} {s.received > 0n ? `You received ${ada(s.received)}. ` : ""}<TxLink hash={s.hash} /></>);
             return (
               <>
                 {mine.length === 0 ? (
@@ -48,7 +78,7 @@ export default function Bets() {
                               <td>{status}</td>
                               <td style={{ textAlign: "right" }}>
                                 {d.kind === "offer" && <Act small kind="ghost" onClick={async () => done("Offer cancelled.")(await act.cancelOffer(env, b))}>Cancel</Act>}
-                                {d.kind === "matched" && final && <Act small onClick={async () => done(verdict === "void" ? "Refunded." : "Paid out.")(await act.settleBet(env, b))}>{verdict === "void" ? "Refund" : verdict === side ? "Collect winnings" : "Settle"}</Act>}
+                                {d.kind === "matched" && final && <Act small onClick={async () => paid(await act.settleBet(env, b), verdict)}>{verdict === "void" ? "Refund" : verdict === side ? "Collect winnings" : "Settle"}</Act>}
                                 {d.kind === "matched" && !final && now > d.settleBy && <Act small kind="ghost" onClick={async () => done("Refunded.")(await act.refundBet(env, b))}>Refund</Act>}
                               </td>
                             </tr>
@@ -58,6 +88,7 @@ export default function Bets() {
                     </table>
                   </div>
                 )}
+                <PaidOut protocol={protocol} me={me} refreshKey={w.txLog.length + snapshot.bets.length} />
               </>
             );
           }}

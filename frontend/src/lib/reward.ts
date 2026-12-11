@@ -15,3 +15,6 @@ export const rewardWorks = (reward: bigint, feeBps: number): boolean => {
   const fee = feeOn(reward, feeBps);
   return fee === 0n || fee >= MIN_FEE;
 };
+
+/** What whoever the court rules for is paid: both bonds and the reward, less the fee. */
+export const courtWinnings = (bond: bigint, reward: bigint, feeBps: number): bigint => 2n * bond + reward - feeOn(reward, feeBps);

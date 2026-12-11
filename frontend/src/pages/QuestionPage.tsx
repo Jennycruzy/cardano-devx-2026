@@ -153,7 +153,7 @@ function MatchedBets({ bets, q, protocol, now }: { bets: Snapshot["bets"]; q: Qu
                 <td><Chip kind={d.makerSide === "yes" ? "live" : "bad"}>{d.makerSide.toUpperCase()}</Chip> <span className="small muted">{short(d.maker, 6)} vs {short(d.taker, 6)}</span></td>
                 <td>{ada(d.stake)}</td>
                 <td style={{ textAlign: "right" }}>
-                  {final && w.signer && <Act small onClick={async () => { const h = await settle(w, protocol, b); say(<>Paid out. <TxLink hash={h} /></>); }}>Pay out</Act>}
+                  {final && w.signer && <Act small onClick={async () => { const r = await settle(w, protocol, b); say(<>{r.byOthers ? "Already paid out." : "Paid out."} {r.received > 0n ? `You received ${ada(r.received)}. ` : ""}<TxLink hash={r.hash} /></>); }}>Pay out</Act>}
                   {!final && now > d.settleBy && w.signer && <Act small kind="ghost" onClick={async () => { const h = await refund(w, protocol, b); say(<>Refunded. <TxLink hash={h} /></>); }}>Refund</Act>}
                 </td>
               </tr>

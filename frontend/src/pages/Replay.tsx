@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { QuestionUtxo } from "@off/questions";
 import { useChain, useWallet } from "../app/state";
@@ -9,6 +9,9 @@ import { Gate } from "../components/Data";
 import { QuestionActions } from "../components/QuestionActions";
 import { Act, Chip, Empty, Ring, TxLink, useToast } from "../components/ui";
 import { ada, short } from "../lib/format";
+import { courtWinnings } from "../lib/reward";
+import { findExactPayout, type Payout } from "../chain/payout";
+import { questionUnit } from "@off/questions";
 import { deadlineOf, phaseOf } from "../lib/phase";
 
 export default function Replay() {
@@ -46,7 +49,7 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
     return (
       <div className="stack">
         <Empty title="No demo bot in this deployment"><p className="muted">The deployment record does not name the demo bot, so there is no wrong answer to challenge here.</p></Empty>
-        <Past past={past} />
+        <Past past={past} protocol={protocol} />
       </div>
     );
   }
@@ -62,7 +65,7 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
         )}
       </div>
       {q && <QuestionActions q={q} poll={pollOf(snapshot, q)} snapshot={snapshot} protocol={protocol} now={now} />}
-      <Past past={past} />
+      <Past past={past} protocol={protocol} />
     </div>
   );
 }
@@ -117,7 +120,26 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
   );
 }
 
-function Past({ past }: { past: QuestionUtxo[] }) {
+/** "You won X ADA", read from the transaction that closed the question: an output to this wallet of exactly what the court's winner is owed. */
+function Won({ q, protocol }: { q: QuestionUtxo; protocol: Protocol }) {
+  const w = useWallet();
+  const [hit, setHit] = useState<Payout | null>(null);
+  const me = w.signer?.address;
+  const owed = courtWinnings(q.datum.terms.bond, q.datum.question.reward, q.datum.terms.feeBps);
+  useEffect(() => {
+    let live = true;
+    if (!me) return;
+    protocol.provider.assetTxs(questionUnit(protocol.ctx, q.id))
+      .then((txs) => (txs.length ? findExactPayout(txs[txs.length - 1]!.hash, me, owed) : null))
+      .then((p) => live && setHit(p))
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [me, q.id, owed, protocol]);
+  if (!hit) return null;
+  return <> <b>You won {ada(hit.received)}</b> <TxLink hash={hit.hash} /></>;
+}
+
+function Past({ past, protocol }: { past: QuestionUtxo[]; protocol: Protocol }) {
   if (past.length === 0) return null;
   return (
     <div className="panel">
@@ -125,7 +147,7 @@ function Past({ past }: { past: QuestionUtxo[] }) {
       <p className="small muted">Every step has its transaction link.</p>
       <ul style={{ paddingLeft: 18, margin: 0 }}>
         {past.map((p) => (
-          <li key={p.id} style={{ marginBottom: 6 }}><Link to={`/app/q/${p.id}`}>{p.datum.question.text}</Link> <Chip kind={p.datum.state.kind === "final" && p.datum.state.answer === "yes" ? "live" : "bad"}>{p.datum.state.kind === "final" ? p.datum.state.answer.toUpperCase() : ""}</Chip></li>
+          <li key={p.id} style={{ marginBottom: 6 }}><Link to={`/app/q/${p.id}`}>{p.datum.question.text}</Link> <Chip kind={p.datum.state.kind === "final" && p.datum.state.answer === "yes" ? "live" : "bad"}>{p.datum.state.kind === "final" ? p.datum.state.answer.toUpperCase() : ""}</Chip><Won q={p} protocol={protocol} /></li>
         ))}
       </ul>
     </div>
