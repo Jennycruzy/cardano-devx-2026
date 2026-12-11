@@ -12,6 +12,7 @@ import { betsOn, pollOf, type Snapshot } from "../chain/snapshot";
 import type { Protocol } from "../chain/protocol";
 import type { AssetTx } from "../chain/provider";
 import { tokenUrl } from "../config";
+import { courtDecisionTx } from "../chain/court";
 import { ada, short, utc } from "../lib/format";
 import { deadlineOf, PHASE_LABEL, phaseOf } from "../lib/phase";
 import { timelineOf } from "../lib/timeline";
@@ -42,6 +43,19 @@ export function useTxHistory(protocol: Protocol, id: string, refreshKey: string)
   return txs;
 }
 
+function useCourtTx(protocol: Protocol, txs: AssetTx[], settled: boolean) {
+  const [hash, setHash] = useState<string | undefined>();
+  const challenge = txs[2]?.hash;
+  const final = txs[3]?.hash;
+  useEffect(() => {
+    let live = true;
+    if (!settled || !challenge || !final) return;
+    courtDecisionTx(protocol, challenge, final).then((h) => live && setHash(h ?? final)).catch(() => live && setHash(final));
+    return () => { live = false; };
+  }, [protocol, settled, challenge, final]);
+  return hash;
+}
+
 function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Protocol; snapshot: Snapshot; now: number }) {
   const { datum } = q;
   const { question, terms, state } = datum;
@@ -50,6 +64,7 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
   const dl = deadlineOf(datum, poll, phase);
   const txs = useTxHistory(protocol, q.id, state.kind + q.utxo.input.txHash);
   const steps = timelineOf(state);
+  const courtTx = useCourtTx(protocol, txs, state.kind === "final" && state.how === "court");
   const hashFor = (i: number | undefined) => (i === undefined ? undefined : txs[i]?.hash);
   // when the index lists fewer transactions than steps, the last one is the question's own output
   const current = q.utxo.input.txHash;
@@ -72,9 +87,10 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
           <dl className="facts">
             <dt>Source</dt><dd>{question.source}</dd>
             <dt>Settles at</dt><dd>{utc(question.eventTime)}</dd>
-            <dt>Void if</dt><dd>{question.voidRule}</dd>
+            <dt>Void if</dt><dd>{question.voidRule.replace(/^void if\s*/i, "")}</dd>
             <dt>Answer due by</dt><dd>{utc(question.answerBy)}</dd>
             <dt>Bond</dt><dd>{ada(terms.bond)} from the answerer, matched by any challenger</dd>
+            <dt>Largest bet</dt><dd>{ada((terms.bond * BigInt(terms.maxBetPerBondBps)) / 10_000n)} each side ({terms.maxBetPerBondBps / 100}% of the bond)</dd>
             <dt>Reward</dt><dd>{ada(question.reward)} for a correct answer</dd>
             <dt>Question token</dt><dd><a href={tokenUrl(questionUnit(protocol.ctx, q.id))} target="_blank" rel="noreferrer" className="mono">{short(q.id, 10)}</a></dd>
             {"evidenceUrl" in state && state.evidenceUrl && (<><dt>Evidence</dt><dd><a href={state.evidenceUrl} target="_blank" rel="noreferrer">{state.evidenceUrl}</a></dd></>)}
@@ -85,7 +101,8 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
           <h3>What happened</h3>
           <ol className="timeline">
             {steps.map((s) => {
-              const hash = hashFor(s.txIndex) ?? (s.status === "now" || (s.key === "final" && s.status === "done") ? current : undefined);
+              const hash = s.key === "court" ? courtTx
+                : hashFor(s.txIndex) ?? (s.status === "now" ? current : s.key === "final" && s.status === "done" ? txs.at(-1)?.hash ?? current : undefined);
               return (
                 <li key={s.key} className={s.status === "skip" ? "skip" : s.status}>
                   <span className="dot" />

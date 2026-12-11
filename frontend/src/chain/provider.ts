@@ -27,7 +27,7 @@ class Koios extends KoiosProvider {
     const policy = unit.slice(0, 56);
     const name = unit.slice(56);
     const rows = await super.get(
-      `asset_txs?_asset_policy=${policy}&_asset_name=${name}&_after_block_height=0&_history=false&order=block_time.asc`,
+      `asset_txs?_asset_policy=${policy}&_asset_name=${name}&_after_block_height=0&_history=true&order=block_time.asc`,
     );
     const txs: any[] = Array.isArray(rows) ? (rows[0]?.txs ?? rows) : [];
     return txs
