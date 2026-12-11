@@ -70,6 +70,8 @@ function Body({ uses, snapshot, protocol }: { uses: Uses; snapshot: Snapshot; pr
         <p className="row small">
           {settled ? <Chip kind={settled === "void" ? "void" : "live"}>Settled: {settled.toUpperCase()}</Chip> : <Chip kind="warn">{state ? state.kind : "Not found"}</Chip>}
           <span className="muted">Asked in</span> <TxLink hash={uses.question.askTx} />
+          {uses.question.answerTx && <><span className="muted">answered in</span> <TxLink hash={uses.question.answerTx} /></>}
+          {uses.question.finaliseTx && <><span className="muted">settled in</span> <TxLink hash={uses.question.finaliseTx} /></>}
         </p>
       </div>
 

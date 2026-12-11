@@ -1,6 +1,6 @@
 /** What the consumers record names: one question and the contracts run against it. */
 export type Uses = {
-  question: { id: string; text: string; askTx: string };
+  question: { id: string; text: string; askTx: string; answerTx?: string; finaliseTx?: string };
   authority: { yes: string; no: string; void: string };
   vestingAddress: string;
   protection: { hash: string; address: string };
