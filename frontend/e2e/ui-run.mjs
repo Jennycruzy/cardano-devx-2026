@@ -174,6 +174,21 @@ const phases = {
     await record(a);
     await a.ctx.close();
   },
+  // the hosted site: pages load without errors and a fresh wallet is funded by the faucet
+  async hosted() {
+    const d = await open("dave");
+    for (const [path, name] of [["", "home"], ["/app", "board"], ["/app/replay", "replay"], ["/app/how", "how"]]) {
+      await d.page.goto(`${BASE}${path}`);
+      await d.page.waitForTimeout(12_000);
+      await shot(d, `h-${name}`);
+    }
+    await wallet(d);
+    await d.page.goto(`${BASE}/app`);
+    await d.page.waitForTimeout(15_000);
+    await shot(d, "h-board-with-wallet");
+    await record(d);
+    await d.ctx.close();
+  },
   // write a user's transactions into the record again
   async rerecord() {
     for (const name of ["alice", "bob", "carol"]) {

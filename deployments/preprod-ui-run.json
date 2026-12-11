@@ -74,6 +74,12 @@
         "step": "Take offer",
         "tx": "fd234155842eb4b7c494c2d110d9ef2bf0f78fc66d03f74604dae01c0fa00278"
       }
+    ],
+    "dave": [
+      {
+        "step": "Test ADA from the faucet",
+        "tx": "c16276e40a21bf7ad6db833e831be2ac14b0a5919b50d4263b1462e4624af2bd"
+      }
     ]
   }
 }
