@@ -31,6 +31,8 @@ import {
   paidTo,
   askNow,
   courtSettingsAreFixed,
+  courtTokenIsCapped,
+  deployResumes,
   courtUntilTallied,
   ctxOf,
   failsWith,
@@ -211,6 +213,14 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
       env.sim.historyDown = false;
     }
     await env.send(await expire(ctx, w.actors.keeper, id), "expire");
+  });
+
+  it("the_court_token_is_capped_and_claimed_once", async () => {
+    await courtTokenIsCapped(await world());
+  });
+
+  it("a_deployment_can_be_run_again_and_only_does_what_is_missing", async () => {
+    await deployResumes(await world());
   });
 
   it("the_court_settings_can_not_be_changed", async () => {

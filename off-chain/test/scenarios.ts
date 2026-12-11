@@ -1,13 +1,14 @@
 import {
   type BuiltTx,
   guard,
+  mint,
   output,
   spend,
 } from "@meshsdk/core";
 import { endProposalParts } from "@contracts-library/meshjs";
 import { expect } from "vitest";
 
-import { chainNow, lovelaceOf, slotStart } from "../src/context.js";
+import { chainNow, lovelaceOf, quantityOf, slotStart } from "../src/context.js";
 import { dispute, expire, finaliseByCourt, OPTION_OF, overdueAfter } from "../src/court.js";
 import {
   acceptDraft,
@@ -56,6 +57,8 @@ import {
   fetchSettings,
   proposeTerms,
 } from "../src/settings.js";
+import { COURT_TOKEN_CAP, poolLine } from "./protocol.js";
+import { claimCourtStake, CLAIM_AMOUNT, COURT_TOKEN_NAME, courtTokenScript } from "../src/court-token.js";
 import type { Env } from "./env.js";
 import { type Actors, ANSWER_WINDOW, BOND, COURT, newActors, type Protocol, REWARD } from "./protocol.js";
 
@@ -78,7 +81,7 @@ export type World = { env: Env; protocol: Protocol; actors: Actors };
 export const ctxOf = (w: World) => w.protocol.deployment.ctx;
 
 export async function worldFor(env: Env, protocol: Protocol): Promise<World> {
-  return { env, protocol, actors: await newActors(env) };
+  return { env, protocol, actors: await newActors(env, protocol) };
 }
 
 const fee = feeOf(REWARD, 200);
@@ -584,7 +587,7 @@ export async function attacks(w: World) {
 
 import { build } from "../src/context.js";
 import type { QuestionUtxo } from "../src/questions.js";
-import type { UTxO } from "@meshsdk/core";
+import { mConStr0, type MeshWallet, type UTxO } from "@meshsdk/core";
 
 /** Pay a copy of a question's datum, with no token, to the answer address. */
 async function fakeQuestion(w: World, q: QuestionUtxo): Promise<UTxO> {
@@ -824,4 +827,91 @@ export async function authorityVouches(w: World) {
   await env.send(await vouch(ctx, actors.keeper, id, "yes"), "vouch-yes");
   await failsWith("vouch no after yes", /script evaluation failed: Reward\[0\] failed/, vouch(ctx, actors.keeper, id, "no"));
   await failsWith("vouch void after yes", /script evaluation failed: Reward\[0\] failed/, vouch(ctx, actors.keeper, id, "void"));
+}
+
+/**
+ * The court token: its supply is made once and capped, and a wallet claims a
+ * fixed amount from the pool, once.
+ */
+export async function courtTokenIsCapped(w: World) {
+  const { env, protocol } = w;
+  const token = ctxOf(w).params.courtToken;
+  const unit = token.policyId + token.name;
+
+  // a claim reaches the wallet, once
+  const claimer = await env.newWallet(2_000_000n);
+  const address = await claimer.getChangeAddress();
+  await poolLine(async () => {
+    await env.send(await claimCourtStake(env.builder, env.fetcher, protocol.deployer, address, token), "claim");
+  });
+  const held = (await env.fetcher.fetchAddressUTxOs(address, unit)).reduce((n, u) => n + quantityOf(u, unit), 0n);
+  expect(held).toBe(CLAIM_AMOUNT);
+  await failsWith("claim twice", "already claimed", claimCourtStake(env.builder, env.fetcher, protocol.deployer, address, token));
+  const other = await env.newWallet(2_000_000n);
+  await failsWith(
+    "claim more than the share",
+    "a claim is at most",
+    claimCourtStake(env.builder, env.fetcher, protocol.deployer, await other.getChangeAddress(), token, CLAIM_AMOUNT + 1n),
+  );
+
+  // the policy makes its cap once. A fresh seed shows the baseline works...
+  const mintWith = async (wallet: MeshWallet, amount: bigint) => {
+    const seedUtxo = (await env.builder.readPayer(wallet)).utxos[0]!;
+    const seed = { txHash: seedUtxo.txHash, outputIndex: seedUtxo.outputIndex };
+    return env.builder.build(
+      [
+        spend.pubKey({ utxo: seedUtxo }),
+        mint.plutus({
+          script: courtTokenScript(seed, COURT_TOKEN_CAP),
+          redeemer: { data: mConStr0([]) },
+          assets: { [COURT_TOKEN_NAME]: amount },
+        }),
+      ],
+      { payer: wallet },
+    );
+  };
+  await mintWith(await env.newWallet(5_000_000n, 5_000_000n), COURT_TOKEN_CAP);
+  // ...and one change breaks it: more than the cap, or less
+  await failsWith("mint over the cap", /script evaluation failed/, mintWith(await env.newWallet(5_000_000n, 5_000_000n), COURT_TOKEN_CAP + 1n));
+  await failsWith("mint under the cap", /script evaluation failed/, mintWith(await env.newWallet(5_000_000n, 5_000_000n), COURT_TOKEN_CAP - 1n));
+
+  // the real pool's seed is spent: minting under its policy again, without the seed, is refused
+  await failsWith(
+    "mint the real policy again",
+    /script evaluation failed: Mint\[0\]/,
+    env.builder.build(
+      [
+        mint.plutus({
+          script: courtTokenScript(protocol.courtTokenSeed, COURT_TOKEN_CAP),
+          redeemer: { data: mConStr0([]) },
+          assets: { [COURT_TOKEN_NAME]: COURT_TOKEN_CAP },
+        }),
+      ],
+      { payer: await env.newWallet(5_000_000n, 5_000_000n) },
+    ),
+  );
+}
+
+/**
+ * A deployment that stopped part way can be run again: what is done is skipped,
+ * and what is missing is done. A finished one has nothing left to do.
+ */
+export async function deployResumes(w: World) {
+  const { protocol } = w;
+  const done = protocol.deployment;
+  const again = await protocol.deployAgain(done);
+  expect(again.sent).toEqual([]);
+  expect(again.deployment.refs).toEqual(done.refs);
+  expect(again.deployment.steps).toEqual(done.steps);
+
+  // with nothing recorded, the chain alone shows what is done
+  const blind = await protocol.deployAgain(undefined);
+  // (the simulated chain can not report stake accounts, so the registrations are repeated there)
+  expect(blind.sent).not.toContain("launch-court-settings");
+  expect(blind.sent).not.toContain("launch-settings");
+  expect(blind.sent).toEqual(expect.arrayContaining(["reference-scripts-1", "reference-scripts-2", "reference-scripts-3"]));
+  // a lost reference copy is made again
+  const lost = { ...done, refs: { ...done.refs, [Object.keys(done.refs)[0]!]: { txHash: "ab".repeat(32), outputIndex: 0 } } };
+  const mended = await protocol.deployAgain(lost);
+  expect(mended.sent).toHaveLength(1);
 }

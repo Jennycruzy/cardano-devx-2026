@@ -9,6 +9,7 @@ import {
   betSettles,
   cancelled,
   courtSettingsAreFixed,
+  courtTokenIsCapped,
   disputeToVerdict,
   noVerdict,
   settingsChange,
@@ -67,6 +68,9 @@ describe.skipIf(!live)("standing answer on a Yaci devnet", () => {
   });
   it.concurrent("a poll that lists our effects, or a copy of a question, can not end ours", async () => {
     await attacks(await world());
+  });
+  it.concurrent("the court token is capped and claimed once", async () => {
+    await courtTokenIsCapped(await world());
   });
   it.concurrent("the court settings can not be changed by anyone", async () => {
     await courtSettingsAreFixed(await world());

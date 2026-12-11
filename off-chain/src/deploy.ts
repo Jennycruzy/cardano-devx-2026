@@ -55,6 +55,12 @@ export type DeployInput = {
   /** The wallet that owns both seed outputs and the Settings authority key. */
   payer: Payer;
   send: (built: BuiltTx, step: string) => Promise<void>;
+  /**
+   * What an earlier, interrupted run recorded. Steps already done are skipped
+   * (each is also checked against the chain), so a run can be repeated until
+   * it ends.
+   */
+  previous?: { steps: Record<string, string>; refs: RefScripts };
   /** Where reference scripts are kept. Default: the gate's own address, which can never be spent from. */
   refHolder?: string;
 };
@@ -63,6 +69,8 @@ export type Deployment = {
   ctx: ProtocolContext;
   /** Transaction hashes by step. */
   steps: Record<string, string>;
+  /** Where each script's reference copy sits. */
+  refs: RefScripts;
 };
 
 const REF_BATCHES = (s: ProtocolScripts): Script[][] => [
@@ -126,6 +134,19 @@ async function assertTxOnChain(fetcher: IFetcher, txHash: string): Promise<void>
   if (info === undefined) throw new Error(`the effects' registration transaction ${txHash} is not on chain`);
 }
 
+/** Every reference script of a batch is still an unspent output that carries its script. */
+async function refsStillThere(fetcher: IFetcher, batch: Script[], refs: OutRef[]): Promise<boolean> {
+  try {
+    for (const [i, ref] of refs.entries()) {
+      const found = await fetcher.fetchUTxOs(ref.txHash, ref.outputIndex);
+      if (found.length === 0 || found[0]!.output.scriptHash !== batch[i]!.hash) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function deploy(input: DeployInput): Promise<Deployment> {
   const { params, payer, send } = input;
   const scripts = deriveScripts(params);
@@ -139,7 +160,7 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
   });
   assertTermsNameOurEffects(input.terms(scripts), scripts);
   assertTimingFits(ctx.timing, input.terms(scripts), params.courtTimings);
-  const steps: Record<string, string> = {};
+  const steps: Record<string, string> = { ...input.previous?.steps };
   const run = async (step: string, built: BuiltTx) => {
     await send(built, step);
     steps[step] = built.txHash;
@@ -157,49 +178,83 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
     if (utxo === undefined) throw new Error(`the payer does not hold the seed ${ref.txHash}#${ref.outputIndex}`);
     return utxo;
   };
+  const active = async (script: Script) => {
+    try {
+      return (await input.fetcher.fetchAccountInfo(serializeRewardAddress(script.hash, true, input.networkId))).active === true;
+    } catch {
+      return false;
+    }
+  };
+  const recorded = async (step: string) => {
+    const hash = input.previous?.steps[step];
+    if (hash === undefined) return false;
+    try {
+      return (await input.fetcher.fetchTxInfo(hash)) !== undefined;
+    } catch (e) {
+      return UNSUPPORTED.test(messageOf(e)); // a provider that can not look it up takes the record
+    }
+  };
+  const settingsNft = async (script: Script, address: string) =>
+    (await input.fetcher.fetchAddressUTxOs(address, script.hash + SETTINGS_TOKEN_NAME)).some(
+      (u) => u.output.plutusData !== undefined,
+    );
 
   // The gate's credential must exist before it can authorise the launch.
-  await run(
-    "register-gate",
-    await input.builder.build(registerWithdrawalScript(scripts.gate), { payer, canSelect }),
-  );
+  if (!(await active(scripts.gate)) && !(await recorded("register-gate"))) {
+    await run(
+      "register-gate",
+      await input.builder.build(registerWithdrawalScript(scripts.gate), { payer, canSelect }),
+    );
+  }
 
   // The court's settings. Their only authority is the gate, which approves
   // the one transaction that spends the court seed: this one.
   const gateAuth = { kind: "script", hash: scripts.gate.hash } as const;
-  await run(
-    "launch-court-settings",
-    await input.builder.build(
-      launchParts({
-        script: scripts.courtSettings,
-        seedUtxo: toMeshUtxo(own(params.courtSeed)),
-        datum: { current: courtSettingsValue(params, scripts), next: null, nextApply: null },
-        applyAuth: gateAuth,
-        authorizer: { scriptCbor: scripts.gate.code, scriptHash: scripts.gate.hash },
-        networkId: input.networkId,
-        minUtxoLovelace: 4_000_000n,
-      }),
-      { payer, canSelect },
-    ),
-  );
+  if (!(await settingsNft(scripts.courtSettings, settingsScriptAddress(scripts.courtSettings, input.networkId)))) {
+    await run(
+      "launch-court-settings",
+      await input.builder.build(
+        launchParts({
+          script: scripts.courtSettings,
+          seedUtxo: toMeshUtxo(own(params.courtSeed)),
+          datum: { current: courtSettingsValue(params, scripts), next: null, nextApply: null },
+          applyAuth: gateAuth,
+          authorizer: { scriptCbor: scripts.gate.code, scriptHash: scripts.gate.hash },
+          networkId: input.networkId,
+          minUtxoLovelace: 4_000_000n,
+        }),
+        { payer, canSelect },
+      ),
+    );
+  }
 
   // Our Settings, holding the terms new questions are asked under.
-  await run(
-    "launch-settings",
-    await launchSettings(ctx, payer, input.terms(scripts), toMeshUtxo(own(params.settingsSeed)), canSelect),
-  );
+  if (!(await settingsNft(scripts.settings, settingsScriptAddress(scripts.settings, input.networkId)))) {
+    await run(
+      "launch-settings",
+      await launchSettings(ctx, payer, input.terms(scripts), toMeshUtxo(own(params.settingsSeed)), canSelect),
+    );
+  }
 
   // The scripts as reference scripts, so transactions stay small.
   const holder = input.refHolder ?? addressOf(scripts.gate, input.networkId);
   const refs: RefScripts = {};
   for (const [i, batch] of REF_BATCHES(scripts).entries()) {
+    const step = `reference-scripts-${i + 1}`;
+    const before = batch.map((script) => input.previous?.refs[script.hash]);
+    if (before.every((r) => r !== undefined) && (await refsStillThere(input.fetcher, batch, before as OutRef[]))) {
+      batch.forEach((script, k) => {
+        refs[script.hash] = before[k]!;
+      });
+      continue;
+    }
     const built = await input.builder.build(
       batch.map((script, k) =>
         output({ label: `ref-${k}`, address: holder, value: {}, scriptRef: script }),
       ),
       { payer, canSelect },
     );
-    await run(`reference-scripts-${i + 1}`, built);
+    await run(step, built);
     batch.forEach((script, k) => {
       const out = built.outputs.find((o) => o.address === holder && o.script !== undefined && o.label === `ref-${k}`);
       if (out === undefined) throw new Error("a reference script output is missing");
@@ -211,17 +266,19 @@ export async function deploy(input: DeployInput): Promise<Deployment> {
   // A court can only end with a winner if the winner's credential is
   // registered. Register all three now.
   const { yes, no, void: none } = scripts.effects;
-  await run(
-    "register-effects",
-    await input.builder.build(
-      [yes, no, none].map((e) => registerWithdrawalScript(e)),
-      { payer, canSelect },
-    ),
-  );
+  if (!((await active(yes)) && (await active(no)) && (await active(none))) && !(await recorded("register-effects"))) {
+    await run(
+      "register-effects",
+      await input.builder.build(
+        [yes, no, none].map((e) => registerWithdrawalScript(e)),
+        { payer, canSelect },
+      ),
+    );
+  }
 
-  await assertEffectsRegistered(input.fetcher, input.networkId, scripts, steps["register-effects"]!);
+  await assertEffectsRegistered(input.fetcher, input.networkId, scripts, steps["register-effects"]);
 
-  return { ctx, steps };
+  return { ctx, steps, refs };
 }
 
 export { assertTermsNameOurEffects };
