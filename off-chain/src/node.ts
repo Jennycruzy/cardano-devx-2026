@@ -37,13 +37,14 @@ const demeterUrl = (network: Network, apiKey: string) =>
 export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosChain;
 
 /**
- * Koios, which needs no key. The one Blockfrost-style path the protocol reads
+ * Koios, which needs no key (KOIOS_TOKEN, when set, lifts the daily limit). The one Blockfrost-style path the protocol reads
  * (the latest block and a token's mint and burn history) are answered from Koios's asset history,
  * in the shape Yaci Store lists it.
  */
 export class KoiosChain extends KoiosProvider {
-  constructor(network: "preprod" | "preview" | "mainnet") {
-    super(network === "mainnet" ? "api" : network, "");
+  constructor(network: "preprod" | "preview" | "mainnet", token = process.env.KOIOS_TOKEN ?? "") {
+    super(network === "mainnet" ? "api" : network, token);
+    if (token !== "") return;
     // the key-less public API: an empty bearer token would be refused
     const http = (this as unknown as { _axiosInstance: { defaults: { headers: Record<string, unknown> } } })._axiosInstance;
     delete http.defaults.headers.Authorization;
