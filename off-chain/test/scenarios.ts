@@ -217,7 +217,8 @@ export async function unchallenged(w: World) {
   expect(paidTo(built, w.protocol.feeAddress)).toBe(fee);
   // and what the chain now holds for them
   expect((await lovelaceAt(w.env, answerer)) - answererBefore).toBe(BOND + REWARD - fee);
-  expect((await lovelaceAt(w.env, w.protocol.feeAddress)) - feesBefore).toBe(fee);
+  // scenarios run side by side and share the fee address: the transaction itself pays exactly the fee (checked above), others may add to it
+  expect((await lovelaceAt(w.env, w.protocol.feeAddress)) - feesBefore).toBeGreaterThanOrEqual(fee);
   return id;
 }
 
@@ -339,7 +340,7 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
   expect(paidTo(finaliseTx, winnerAddress)).toBeGreaterThanOrEqual(2n * BOND + REWARD - fee);
   expect(paidTo(finaliseTx, w.protocol.feeAddress)).toBe(fee);
   expect((await lovelaceAt(env, winnerAddress)) - winnerBefore).toBe(2n * BOND + REWARD - fee);
-  expect((await lovelaceAt(env, w.protocol.feeAddress)) - feesBefore).toBe(fee);
+  expect((await lovelaceAt(env, w.protocol.feeAddress)) - feesBefore).toBeGreaterThanOrEqual(fee);
   return { id, pollId, disputeTx, finaliseTx };
 }
 
