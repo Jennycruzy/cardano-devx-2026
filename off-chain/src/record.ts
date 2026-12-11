@@ -13,6 +13,8 @@ export type DeploymentRecord = {
   /** Transaction hashes by step. */
   steps: Record<string, string>;
   refs: RefScripts;
+  /** Every script's hash and address, for readers of the record. */
+  scripts?: Record<string, { hash: string; address: string }>;
 };
 
 const BIGINT_FIELDS = ["create", "cosign", "accept", "vote", "execute"] as const;

@@ -22,7 +22,9 @@ import { deploy, verifyDeployment } from "../src/deploy.js";
 import { createWalletFromEnv, loadEnv, resolveNetwork, waitForTx } from "../src/node.js";
 import { keyHashOf } from "../src/questions.js";
 import { decodeRecord, type DeploymentRecord, encodeRecord } from "../src/record.js";
-import { type ProtocolParams, type ProtocolScripts } from "../src/scripts.js";
+import { addressOf, deriveScripts, type ProtocolParams, type ProtocolScripts } from "../src/scripts.js";
+import { proposalScriptAddress, settingsScriptAddress, stakeScriptAddress, voteScriptAddress } from "@contracts-library/meshjs";
+import { serializeRewardAddress } from "@meshsdk/core";
 
 const loaded = loadEnv();
 if (!loaded.ok) {
@@ -45,7 +47,7 @@ const COURT = {
   thresholds: { create: 100n, cosign: 50n, accept: 100n, vote: 50n, execute: 150n },
   timings: local
     ? { draftLength: 25_000, votingLength: 12_000, tallyLength: 12_000 }
-    : { draftLength: 300_000, votingLength: 180_000, tallyLength: 120_000 },
+    : { draftLength: 600_000, votingLength: 180_000, tallyLength: 120_000 },
 };
 
 // The parameters are chosen once and then kept: they fix every script address.
@@ -118,4 +120,20 @@ record = { ...record, steps: deployment.steps, refs: deployment.refs };
 save(record);
 
 await verifyDeployment(record.params, provider, env.networkId);
+
+const all = deriveScripts(record.params);
+const at = (hash: string, address: string) => ({ hash, address });
+record.scripts = {
+  gate: at(all.gate.hash, serializeRewardAddress(all.gate.hash, true, env.networkId)),
+  courtSettings: at(all.courtSettings.hash, settingsScriptAddress(all.courtSettings, env.networkId)),
+  stake: at(all.stake.hash, stakeScriptAddress(all.stake, env.networkId)),
+  proposal: at(all.proposal.hash, proposalScriptAddress(all.proposal, env.networkId)),
+  vote: at(all.vote.hash, voteScriptAddress(all.vote, env.networkId)),
+  settings: at(all.settings.hash, settingsScriptAddress(all.settings, env.networkId)),
+  answer: at(all.answer.hash, addressOf(all.answer, env.networkId)),
+  effectYes: at(all.effects.yes.hash, serializeRewardAddress(all.effects.yes.hash, true, env.networkId)),
+  effectNo: at(all.effects.no.hash, serializeRewardAddress(all.effects.no.hash, true, env.networkId)),
+  effectVoid: at(all.effects.void.hash, serializeRewardAddress(all.effects.void.hash, true, env.networkId)),
+};
+save(record);
 console.log(`deployed and verified: ${file}`);
