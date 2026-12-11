@@ -4,6 +4,7 @@ import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
   customNetwork,
+  KoiosProvider,
   MeshWallet,
   type NetworkInput,
   YaciProvider,
@@ -33,11 +34,40 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
 //   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
 //     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosChain;
+
+/**
+ * Koios, which needs no key. The one Blockfrost-style path the protocol reads
+ * (a token's mint and burn history) is answered from Koios's asset history,
+ * in the shape Yaci Store lists it.
+ */
+export class KoiosChain extends KoiosProvider {
+  constructor(network: "preprod" | "preview" | "mainnet") {
+    super(network === "mainnet" ? "api" : network, "");
+    // the key-less public API: an empty bearer token would be refused
+    const http = (this as unknown as { _axiosInstance: { defaults: { headers: Record<string, unknown> } } })._axiosInstance;
+    delete http.defaults.headers.Authorization;
+    delete (http.defaults.headers.common as Record<string, unknown> | undefined)?.Authorization;
+  }
+
+  override async get(url: string): Promise<any> {
+    const history = /^assets\/([0-9a-f]{56})([0-9a-f]*)\/history/.exec(url);
+    if (history === null) return super.get(url);
+    const rows = (await super.get(
+      `asset_history?_asset_policy=${history[1]}&_asset_name=${history[2] ?? ""}`,
+    )) as { minting_txs?: { tx_hash: string; quantity: string }[] }[];
+    return (rows[0]?.minting_txs ?? []).map((m) => ({
+      tx_hash: m.tx_hash,
+      mint_type: Number(m.quantity) < 0 ? "BURN" : "MINT",
+      quantity: Number(m.quantity),
+    }));
+  }
+}
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "koios"; network: Network };
 
 export type NodeEnv = {
   network: Network;
@@ -81,6 +111,8 @@ export function loadEnv(
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  } else if ((process.env.CHAIN_PROVIDER ?? "").trim() === "koios") {
+    provider = { kind: "koios", network };
   } else {
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
     if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
@@ -113,6 +145,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
+  if (config.kind === "koios") return new KoiosChain(config.network);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }
