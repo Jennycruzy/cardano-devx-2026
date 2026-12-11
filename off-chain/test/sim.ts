@@ -170,7 +170,7 @@ export class SimChain implements IFetcher, ISubmitter {
     const asset = /^assets\/([0-9a-f]+)\/history/.exec(url);
     if (asset) {
       if (this.historyDown) throw new Error("simulated chain: the history is unavailable");
-      return [...(this.history.get(asset[1]!) ?? [])].reverse().slice(0, 1) as never;
+      return [...(this.history.get(asset[1]!) ?? [])] as never;
     }
     throw new Error(`simulated chain: no ${url}`);
   }

@@ -103,18 +103,19 @@ export async function findPoll(ctx: ProtocolContext, id: string): Promise<Poll |
 }
 
 /**
- * Whether the poll's token was burned on chain: the latest entry in the
- * token's mint and burn history is a burn. The history is a chain record (the
+ * Whether the poll's token was burned on chain: its
+ * mint and burn history lists a burn. The history is a chain record (the
  * same on every indexer), so an indexer that merely lacks the poll (lag, a
  * gap) does not count; when the history can not be read the answer is false.
  */
 export async function pollBurnConfirmed(ctx: ProtocolContext, id: string): Promise<boolean> {
   const unit = ctx.scripts.proposal.hash + id;
   try {
-    const history = (await ctx.fetcher.get(`assets/${unit}/history?order=desc&count=1`)) as
+    const history = (await ctx.fetcher.get(`assets/${unit}/history?count=100`)) as
       | { action?: string }[]
       | undefined;
-    return history?.[0]?.action === "burned";
+    // a poll token is minted once, so any burn in its history is its end
+    return history?.some((h) => h.action === "burned") === true;
   } catch {
     return false;
   }
