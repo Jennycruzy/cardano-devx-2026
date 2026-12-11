@@ -119,7 +119,7 @@ export async function questionBotRound(rt: Runtime, sources: Sources, log: Log, 
 }
 
 /** The answer bot: answers each due question from the source it names, never a demo question. */
-export async function answerBotRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
+export async function answerBotRound(rt: Runtime, sources: Sources, log: Log, between?: () => Promise<unknown>): Promise<{ transient: boolean }> {
   const who = rt.wallets.answerer;
   if (!who) return { transient: false };
   let transient = false;
@@ -138,6 +138,7 @@ export async function answerBotRound(rt: Runtime, sources: Sources, log: Log): P
         }
         const { built } = await answer(rt.ctx, who.wallet, q.id, { answer: decision.verdict, evidenceUrl: decision.evidenceUrl });
         await rt.send(who, `answer ${q.id} ${decision.verdict}`, built);
+        await between?.();
       } catch (error) {
         log(`answer bot: ${q.id}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
         transient ||= isTransient(error);
@@ -201,7 +202,7 @@ export async function replayBotRound(rt: Runtime, sources: Sources, log: Log): P
  * the question bot's wallet makes, so each question has a matched bet from two
  * different wallets before its event.
  */
-export async function matchBotRound(rt: Runtime, log: Log): Promise<{ transient: boolean }> {
+export async function matchBotRound(rt: Runtime, log: Log, between?: () => Promise<unknown>): Promise<{ transient: boolean }> {
   const taker = rt.wallets.answerer;
   const maker = rt.wallets.asker;
   if (!taker || !maker || taker.address === maker.address) return { transient: false };
@@ -218,6 +219,7 @@ export async function matchBotRound(rt: Runtime, log: Log): Promise<{ transient:
       try {
         const { built } = await take(rt.ctx, rt.market, taker.wallet, bet, { now });
         await rt.send(taker, `bet-take ${q.id}`, built);
+        await between?.();
       } catch (error) {
         log(`match bot: ${q.id}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
         transient ||= isTransient(error);

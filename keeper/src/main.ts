@@ -26,13 +26,15 @@ const keeping = async () => {
 };
 
 const bots = async () => {
+  // a wrong answer for visitors to challenge must go up on time, so the replay bot gets a turn after every other transaction
+  const replay = () => replayBotRound(rt, sources, log);
   const results = [
     await replayBotRound(rt, sources, log),
-    await answerBotRound(rt, sources, log),
-    await matchBotRound(rt, log),
+    await answerBotRound(rt, sources, log, replay),
+    await matchBotRound(rt, log, replay),
     await questionBotRound(rt, sources, log, async () => {
-      await replayBotRound(rt, sources, log);
-      await matchBotRound(rt, log);
+      await replay();
+      await matchBotRound(rt, log, replay);
     }),
     await recycleRound(rt, log),
   ];
