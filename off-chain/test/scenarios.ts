@@ -167,6 +167,12 @@ export async function lovelaceAt(env: Env, address: string): Promise<bigint> {
   return utxos.reduce((sum, u) => sum + lovelaceOf(u), 0n);
 }
 
+/** What a transaction put on chain at `address`, read from the chain by its hash (other transactions to the same address do not count). */
+export async function createdAt(env: Env, txHash: string, address: string): Promise<bigint> {
+  const outputs = await env.fetcher.fetchUTxOs(txHash);
+  return outputs.filter((u) => u.output.address === address).reduce((sum, u) => sum + lovelaceOf(u), 0n);
+}
+
 export async function expectFinal(w: World, id: string, verdict: Verdict, how: string) {
   const q = await requireQuestion(ctxOf(w), id);
   expect(q.datum.state.kind).toBe("final");
@@ -210,15 +216,15 @@ export async function unchallenged(w: World) {
   await w.env.waitUntil(at + ANSWER_WINDOW);
   const built = await finaliseUnchallenged(ctx, w.actors.keeper, id);
   const answerer = await payerAddress(ctx, w.actors.answerer);
-  const [answererBefore, feesBefore] = [await lovelaceAt(w.env, answerer), await lovelaceAt(w.env, w.protocol.feeAddress)];
+  const answererBefore = await lovelaceAt(w.env, answerer);
   await w.env.send(built, "finalise-unchallenged");
   await expectFinal(w, id, "yes", "unchallenged");
   expect(paidTo(built, answerer)).toBeGreaterThanOrEqual(BOND + REWARD - fee);
   expect(paidTo(built, w.protocol.feeAddress)).toBe(fee);
   // and what the chain now holds for them
   expect((await lovelaceAt(w.env, answerer)) - answererBefore).toBe(BOND + REWARD - fee);
-  // scenarios run side by side and share the fee address: the transaction itself pays exactly the fee (checked above), others may add to it
-  expect((await lovelaceAt(w.env, w.protocol.feeAddress)) - feesBefore).toBeGreaterThanOrEqual(fee);
+  // the fee, as the chain holds it from this transaction (scenarios share the fee address, so its balance is not a fair measure)
+  expect(await createdAt(w.env, built.txHash, w.protocol.feeAddress)).toBe(fee);
   return id;
 }
 
@@ -328,7 +334,7 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
   expect(verdict).toBe(chosen);
   const winner = chosen === "yes" ? actors.answerer : actors.judge;
   const winnerAddress = await payerAddress(ctx, winner);
-  const [winnerBefore, feesBefore] = [await lovelaceAt(env, winnerAddress), await lovelaceAt(env, w.protocol.feeAddress)];
+  const winnerBefore = await lovelaceAt(env, winnerAddress);
   await env.send(finaliseTx, "finalise-by-court");
 
   if (size === "max") {
@@ -340,7 +346,7 @@ export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "
   expect(paidTo(finaliseTx, winnerAddress)).toBeGreaterThanOrEqual(2n * BOND + REWARD - fee);
   expect(paidTo(finaliseTx, w.protocol.feeAddress)).toBe(fee);
   expect((await lovelaceAt(env, winnerAddress)) - winnerBefore).toBe(2n * BOND + REWARD - fee);
-  expect((await lovelaceAt(env, w.protocol.feeAddress)) - feesBefore).toBeGreaterThanOrEqual(fee);
+  expect(await createdAt(env, finaliseTx.txHash, w.protocol.feeAddress)).toBe(fee);
   return { id, pollId, disputeTx, finaliseTx };
 }
 
