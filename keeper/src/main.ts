@@ -17,10 +17,16 @@ log(`keeper up on ${config.network}: keeper ${rt.wallets.keeper.address}`);
 let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => { stopping = true; });
 
-const round = async () => {
+// The keeper's steps (counting votes, settling, paying out) run in their own loop with their own wallet, so
+// they never wait behind the bots, whose rounds can take minutes when a batch of questions is asked.
+const keeping = async () => {
   const kept = await keeperRound(rt, log);
+  if (config.once) stopping = true;
+  return { transient: kept.transient, ...(kept.wakeInMs !== undefined && { wakeInMs: kept.wakeInMs }) };
+};
+
+const bots = async () => {
   const results = [
-    kept,
     await replayBotRound(rt, sources, log),
     await answerBotRound(rt, sources, log),
     await matchBotRound(rt, log),
@@ -30,10 +36,10 @@ const round = async () => {
     }),
     await recycleRound(rt, log),
   ];
-  if (config.once) stopping = true;
-  return { transient: results.some((r) => r.transient), ...(kept.wakeInMs !== undefined && { wakeInMs: kept.wakeInMs }) };
+  return { transient: results.some((r) => r.transient) };
 };
 
-await runForever(round, config.tickMs, { stop: () => stopping, log });
+const options = { stop: () => stopping, log };
+await Promise.all([runForever(keeping, config.tickMs, options), runForever(bots, config.tickMs, options)]);
 log("keeper stopped");
 process.exit(0);
