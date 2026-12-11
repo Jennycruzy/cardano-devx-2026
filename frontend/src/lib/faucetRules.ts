@@ -61,6 +61,14 @@ export class FaucetLedger {
     return { ok: true };
   }
 
+  /** Take back a grant that was never sent, so an honest retry is not refused. */
+  release(address: string, ip: string, now: number): void {
+    this.byAddress.delete(address);
+    const times = this.byIp.get(ip) ?? [];
+    const at = times.lastIndexOf(now);
+    if (at >= 0) this.byIp.set(ip, [...times.slice(0, at), ...times.slice(at + 1)]);
+  }
+
   /** Record a grant after the funds were sent. */
   record(address: string, ip: string, now: number): void {
     this.byAddress.set(address, now);
