@@ -30,6 +30,22 @@ describe("who holds the court", () => {
     expect(holderShares(rows, 5).count).toBe(12);
   });
   it("is empty when nobody holds any", () => {
-    expect(holderShares([])).toEqual({ total: 0n, count: 0, top: [], largest: 0 });
+    expect(holderShares([])).toEqual({ total: 0n, count: 0, top: [], largest: 0, locked: 0n, largestVoting: undefined, largestVotingOfSupply: 0, largestVotingOfVoting: 0 });
+  });
+  it("sets aside the addresses nobody can spend from, and finds the largest holder that can vote", () => {
+    const h = holderShares(
+      [
+        { payment_address: "burnt", quantity: "9000" },
+        { payment_address: "a", quantity: "600" },
+        { payment_address: "b", quantity: "400" },
+      ],
+      8,
+      ["burnt"],
+    );
+    expect(h.largest).toBe(90);
+    expect(h.locked).toBe(9000n);
+    expect(h.largestVoting?.address).toBe("a");
+    expect(h.largestVotingOfSupply).toBe(6);
+    expect(h.largestVotingOfVoting).toBe(60);
   });
 });

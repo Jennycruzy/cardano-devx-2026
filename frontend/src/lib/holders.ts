@@ -10,10 +10,17 @@ export type Holders = {
   top: Holder[];
   /** The share of the largest holder, in percent; 0 when nobody holds any. */
   largest: number;
+  /** Held by the addresses named as unspendable. */
+  locked: bigint;
+  /** The largest holder outside those addresses, the largest that can still vote. */
+  largestVoting: Holder | undefined;
+  /** Its share of the whole supply and of the supply outside the unspendable addresses, in percent. */
+  largestVotingOfSupply: number;
+  largestVotingOfVoting: number;
 };
 
 /** Add up the rows of one address, rank them, and give each its share of the total supply held. */
-export function holderShares(rows: HolderRow[], top = 8): Holders {
+export function holderShares(rows: HolderRow[], top = 8, unspendable: string[] = []): Holders {
   const by = new Map<string, bigint>();
   for (const r of rows) {
     const q = BigInt(r.quantity);
@@ -28,5 +35,17 @@ export function holderShares(rows: HolderRow[], top = 8): Holders {
       quantity,
       percent: total === 0n ? 0 : Number((quantity * 10000n) / total) / 100,
     }));
-  return { total, count: ranked.length, top: ranked.slice(0, top), largest: ranked[0]?.percent ?? 0 };
+  const locked = ranked.filter((h) => unspendable.includes(h.address)).reduce((a, h) => a + h.quantity, 0n);
+  const largestVoting = ranked.find((h) => !unspendable.includes(h.address));
+  const pct = (q: bigint, of: bigint) => (of === 0n ? 0 : Number((q * 10000n) / of) / 100);
+  return {
+    total,
+    count: ranked.length,
+    top: ranked.slice(0, top),
+    largest: ranked[0]?.percent ?? 0,
+    locked,
+    largestVoting,
+    largestVotingOfSupply: largestVoting ? pct(largestVoting.quantity, total) : 0,
+    largestVotingOfVoting: largestVoting ? pct(largestVoting.quantity, total - locked) : 0,
+  };
 }

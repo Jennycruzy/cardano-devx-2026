@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
 
 import { useChain } from "../app/state";
-import { addressUrl, KOIOS_URL, KOIOS_TOKEN, tokenUrl } from "../config";
+import { addressUrl, KOIOS_URL, KOIOS_TOKEN, NETWORK, repoDoc, tokenUrl } from "../config";
 import { holderShares, type Holders as Shares, type HolderRow } from "../lib/holders";
 import { short } from "../lib/format";
+
+// The record of the court tokens sent to the script with no spending path, if there is one.
+const lockFiles = import.meta.glob("../../../deployments/*-court-lock.json", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+function lockedAddress(): string | undefined {
+  const text = Object.entries(lockFiles).find(([k]) => k.endsWith(`/${NETWORK}-court-lock.json`))?.[1];
+  try {
+    return text ? (JSON.parse(text).lockedForever?.address as string | undefined) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Who holds the test court token, read live from the chain index. */
 export default function HoldersPanel() {
@@ -12,6 +23,7 @@ export default function HoldersPanel() {
   const [failed, setFailed] = useState(false);
   const dep = loaded.ok ? loaded.deployment : null;
   const token = dep?.record.params.courtToken;
+  const locked = lockedAddress();
   const policy = token?.policyId;
   const name = token?.name;
 
@@ -22,15 +34,16 @@ export default function HoldersPanel() {
     if (KOIOS_TOKEN) headers.authorization = `Bearer ${KOIOS_TOKEN}`;
     fetch(`${KOIOS_URL}/asset_addresses?_asset_policy=${policy}&_asset_name=${name}`, { headers })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((rows: HolderRow[]) => live && setShares(holderShares(rows)))
+      .then((rows: HolderRow[]) => live && setShares(holderShares(rows, 8, locked ? [locked] : [])))
       .catch(() => live && setFailed(true));
     return () => { live = false; };
-  }, [policy, name]);
+  }, [policy, name, locked]);
 
   if (!dep || !token) return null;
   const labels = new Map<string, string>();
   const stake = dep.record.scripts?.stake?.address;
   if (stake) labels.set(stake, "Court stake script (locked by voters)");
+  if (locked) labels.set(locked, "Locked forever (no spending path)");
   if (dep.bet) labels.set(dep.bet.feeAddress, "Faucet and bet fee address");
 
   return (
@@ -42,8 +55,13 @@ export default function HoldersPanel() {
       {shares && (
         <>
           <p>
-            <b>Total supply held: {shares.total.toLocaleString("en-US")}</b> across {shares.count} addresses. The largest holder has <b>{shares.largest.toFixed(2)}%</b>.
+            <b>Total supply held: {shares.total.toLocaleString("en-US")}</b> across {shares.count} addresses. The largest holder has <b>{shares.largest.toFixed(2)}%</b>{locked && shares.locked > 0n ? <>, but that is the locked address below.</> : "."}
           </p>
+          {locked && shares.locked > 0n && shares.largestVoting && (
+            <p>
+              Set aside the {shares.locked.toLocaleString("en-US")} tokens locked forever, and the <b>largest holder that can vote</b> has {shares.largestVoting.quantity.toLocaleString("en-US")}: <b>{shares.largestVotingOfSupply.toFixed(2)}%</b> of the supply, or <b>{shares.largestVotingOfVoting.toFixed(2)}%</b> of the {(shares.total - shares.locked).toLocaleString("en-US")} that can still move.
+            </p>
+          )}
           <table>
             <thead>
               <tr><th>#</th><th>Holder</th><th>Tokens</th><th>Share</th></tr>
@@ -54,7 +72,12 @@ export default function HoldersPanel() {
                   <td>{i + 1}</td>
                   <td>
                     <a href={addressUrl(h.address)} target="_blank" rel="noreferrer">{short(h.address, 10)}</a>
-                    {labels.has(h.address) && <div className="small muted">{labels.get(h.address)}</div>}
+                    {labels.has(h.address) && (
+                      <div className="small muted">
+                        {labels.get(h.address)}
+                        {h.address === locked && <> (<a href={repoDoc("on-chain/validators/locked_forever.ak")} target="_blank" rel="noreferrer">its script</a>)</>}
+                      </div>
+                    )}
                   </td>
                   <td>{h.quantity.toLocaleString("en-US")}</td>
                   <td>{h.percent.toFixed(2)}%</td>
@@ -63,7 +86,7 @@ export default function HoldersPanel() {
             </tbody>
           </table>
           <p className="small muted" style={{ marginTop: 12 }}>
-            The token's rules let it be made once and never burned, so the supply cannot shrink. Most of it still sits in the wallet that made it; the faucet holds a smaller stock and hands each new wallet 300. A real deployment would use a token its own community already holds. <a href={tokenUrl(token.policyId + token.name)} target="_blank" rel="noreferrer">See the token on Cardanoscan</a>.
+            The token's rules let it be made once and never burned, so the supply cannot shrink; the deployer instead sent most of its share to an address that no one can spend from. The faucet holds a stock and hands each new wallet 300. A real deployment would use a token its own community already holds. <a href={tokenUrl(token.policyId + token.name)} target="_blank" rel="noreferrer">See the token on Cardanoscan</a>.
           </p>
         </>
       )}
