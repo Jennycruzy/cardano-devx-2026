@@ -12,7 +12,7 @@ Every betting market has to answer one question: who says what happened? If one 
 
 Cardano's betting market has been through this. [DefiLlama records](https://defillama.com/hacks) that Bodega Market lost $3,600 on 14 August 2026, classed as oracle manipulation, with the root cause not disclosed. We do not claim to know how that attack worked. We built the part that was missing from the picture: a result that anyone can challenge, where the person who fakes it loses their bond.
 
-A moment from the app: Ama and Kofi disagree about whether ADA will close above a price at 18:00 UTC on Friday, according to one named source. Ama backs YES with 10 ADA and Kofi takes NO. At 18:00 a bot posts "NO" with a 5 ADA bond. The source says YES. Ama locks an equal bond and challenges; the vote goes her way; the bot's bond goes to her, and the bet pays the right side. Nobody had to trust the bot, the app, or us.
+A moment from the app: Ama and Kofi disagree about whether ADA will close above a price at 18:00 UTC on Friday, according to one named source. Ama backs YES with 10 ADA and Kofi takes NO, before 18:00, when bets close. At 18:00 a bot posts "NO" with a 100 ADA bond. The source says YES. Ama locks an equal bond and challenges; the vote goes her way; the bot's bond goes to her, and the bet pays the right side. (A bet can be at most half the question's bond, so Ama's 10 ADA fits under a 100 ADA bond, which allows 50 ADA. Questions asked under today's 5 ADA bond allow bets up to 2.5 ADA; the app shows each question's bond and largest bet.) Nobody had to trust the bot, the app, or us.
 
 ## Links
 
@@ -28,7 +28,7 @@ A moment from the app: Ama and Kofi disagree about whether ADA will close above 
 |---|---|---|---|
 | Place a bet | Open [/app/start](https://bet.38-49-216-59.sslip.io/app/start). The page makes a test wallet in your browser and the faucet fills it with test ADA. Then take an open bet on [/app/bets](https://bet.38-49-216-59.sslip.io/app/bets), or ask your own question on [/app/ask](https://bet.38-49-216-59.sslip.io/app/ask). | 2 to 3 minutes | No extension, no sign-up. The burner wallet is created for you. |
 | Watch the keeper's board | Open [/app](https://bet.38-49-216-59.sslip.io/app). Questions are asked, answered and settled on a schedule by the keeper and its demo bots. Every card links to its transactions. | 1 minute | No |
-| Replay a faked result | Open [/app/replay](https://bet.38-49-216-59.sslip.io/app/replay). A labelled demo bot has posted a wrong answer on purpose. Challenge it, vote, and watch the court overturn it and the bond change hands. A simulation of the one-key path sits beside it. | The court itself takes about 15 minutes (10 minute draft, 3 minutes of voting, 2 minutes of counting). Or read the recorded run in the table below | Burner wallet to take part; none to watch |
+| Replay a faked result | Open [/app/replay](https://bet.38-49-216-59.sslip.io/app/replay). A labelled demo bot posts a wrong answer on purpose, and a new one every seven minutes, so one is always open to challenge. Challenge it, vote, and watch the court overturn it and the bond change hands. A simulation of the one-key path sits beside it. | The court itself takes about 15 minutes (10 minute draft, 3 minutes of voting, 2 minutes of counting). Or read the recorded run in the table below | Burner wallet to take part; none to watch |
 | Read a recorded run | Open any transaction in "Check it yourself" below. | 2 minutes | No |
 | Run the tests | `just test-on-chain` runs 2,635 Aiken checks. Full steps in "Run it". | About 3 minutes | No |
 
@@ -224,6 +224,8 @@ Things about cardano-init and ContractsLibrary that took us time, in plain words
 | Aiken stdlib, MeshJS, Yaci DevKit | The keeper, the demo bots, the frontend and its server, the faucet |
 | The sample gift card contract that came with the scaffold (removed) | `spec/` protocol documents, `SECURITY.md`, the preprod deployment and every transaction record in `deployments/` |
 
+The `cardano-init` scaffold commit is dated later than some of the built commits because the history was moved from a private working repository into this public one on 10 and 11 December. Every commit was written after hacking opened at 12:00 UTC on 10 December.
+
 ## Run it
 
 **Frontend against preprod, one command**
@@ -264,9 +266,9 @@ Record: [`deployments/preprod.json`](deployments/preprod.json). The same hashes 
 | DAO votes (library) | `e55090154540e31ae2e1b995a88a4536d971938e48df797f3ecbd3ac` | [`addr_test1wrj4pyq4g4qwxxhzuxuet2y2g5mdjuvn3eyd77tl8m9a8tq3ulhww`](https://preprod.cardanoscan.io/address/addr_test1wrj4pyq4g4qwxxhzuxuet2y2g5mdjuvn3eyd77tl8m9a8tq3ulhww) |
 | Settings, our terms (library) | `0302c70def2f91b93d2ff0382f1ea94261bdeba817a1067746268196` | [`addr_test1wqps93cdauherwfa9lcrstc749pxr00t4qt6zpnhgcngr9sjfh4mk`](https://preprod.cardanoscan.io/address/addr_test1wqps93cdauherwfa9lcrstc749pxr00t4qt6zpnhgcngr9sjfh4mk) |
 | Settings, the court (library) | `8278a1106a9b2a3afdbaba3a5761ac5c6974538550edf08c28b50507` | [`addr_test1wzp83ggsd2dj5whah2ar54mp43wxjazns4gwmuyv9z6s2pcmamjg6`](https://preprod.cardanoscan.io/address/addr_test1wzp83ggsd2dj5whah2ar54mp43wxjazns4gwmuyv9z6s2pcmamjg6) |
-| Bet | `ddd55d5ae50e1690b38f4ac60b5b15e85b71e30715b1f57d5abf1b29` | [`addr_test1wrwa2h26u58pdy9n3a9vvz6mzh59ku0rqu2mratat2l3k2ge6t89f`](https://preprod.cardanoscan.io/address/addr_test1wrwa2h26u58pdy9n3a9vvz6mzh59ku0rqu2mratat2l3k2ge6t89f) |
+| Bet | `ffb965fc1d613f3b0f438c03c2b3055a3d0e6d118f6c1454cf724aec` | [`addr_test1wrlmje0ur4sn7wc0gwxq8s4nq4dr6rndzx8kc9z5eaey4mqc6c8z3`](https://preprod.cardanoscan.io/address/addr_test1wrlmje0ur4sn7wc0gwxq8s4nq4dr6rndzx8kc9z5eaey4mqc6c8z3) |
 
-The bet script is derived from the answer script hash and the fee below, as the app does; one script serves every question.
+The bet script is derived from the answer script hash and the fee below, as the app does; one script serves every question. The bet script was updated so that an offer can only be taken before the question's event time and while it has no answer. The transactions in the first run below were made with the earlier bet script, at [`addr_test1wrwa2h26u58pdy9n3a9vvz6mzh59ku0rqu2mratat2l3k2ge6t89f`](https://preprod.cardanoscan.io/address/addr_test1wrwa2h26u58pdy9n3a9vvz6mzh59ku0rqu2mratat2l3k2ge6t89f); they stay readable on Cardanoscan. The run after the update has its own table.
 
 Court token: `82105e8c395a2479410efb7e07cce1f00d2cd6502d0ad3d3ee4ab7e4` name `74434f555254` (tCOURT). Capped at 1,000,000, minted once; one wallet can claim a fixed share from the pool once.
 
@@ -311,7 +313,7 @@ Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.t
 | Term | Value |
 |---|---|
 | Challenge window | 10 minutes |
-| Bond (answer and challenge) | 5 ADA |
+| Bond (answer and challenge) | 5 ADA now; 100 ADA for new questions once the proposed change below applies |
 | Fee on a question | 2% (200 basis points) |
 | Largest bet on a question | 50% of its bond |
 | Record kept on a settled question | 6 ADA |
@@ -323,8 +325,9 @@ Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.t
 ## Limits
 
 - The court is the holders of a test token on preprod. A mainnet court would use a real token with its own distribution.
+- A vote counts for the amount of tCOURT locked in the voter's stake position, and the option with the most weight wins. The test token comes from the faucet: each address can claim 300 once (24 hours between funding the same address, 5 requests per network address per hour on the hosted app). Someone with many wallets could gather enough weight to outvote honest voters on one question. What they could win is limited to that question's bonds and reward, and to the bets on it, each capped at half the bond. The faucet limit slows the gathering; it does not stop a determined attacker on a test token. See [`SECURITY.md`](SECURITY.md).
 - A bet pays out when someone finalises the question and settles the bet. Both are open to anyone; the hosted keeper does it, and a deadline lets anyone refund a bet if a question never settles.
-- A bet is capped at half the bond of its question, and many bets on one question can still add up past the bond. The residual risks are listed in [`spec/bet.md`](spec/bet.md) and [`SECURITY.md`](SECURITY.md).
+- A bet is capped at half the bond of its question (2.5 ADA at today's 5 ADA bond, 50 ADA at 100 ADA), and bets close at the question's event time. Many bets on one question can still add up past the bond. The residual risks are listed in [`spec/bet.md`](spec/bet.md) and [`SECURITY.md`](SECURITY.md).
 - The ContractsLibrary is beta software (v0.2.0) and has not been audited, and neither has this code.
 
 ## License
