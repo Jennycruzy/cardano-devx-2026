@@ -452,6 +452,31 @@
       ],
       "compiledCode": "58b6010100229800aba2aba1aab9faab9eaab9dab9a4888889660026464646644b30013370e900200144cc88cc004004dd6180618051baa300c007300a3008375400644b30010018a508acc004cdd7980618051baa300c00100f8a518998010011806800a010402d15980099b874801800a26464b30013370e900018049baa300c300d0028a518a5040206eb4c02c004c020dd5001c59006200c300537540026010004600e6010002600e00260066ea801e29344d9590011",
       "hash": "703eed7182079b508f1f9a875dbbe6b75398be01de6a4911aa55c507"
+    },
+    {
+      "title": "locked_forever.locked_forever.spend",
+      "datum": {
+        "title": "_datum",
+        "schema": {
+          "$ref": "#/definitions/Data"
+        }
+      },
+      "redeemer": {
+        "title": "_redeemer",
+        "schema": {
+          "$ref": "#/definitions/Data"
+        }
+      },
+      "compiledCode": "585c01010029800aba2aba1aab9eaab9dab9a4888896600264653001300600198031803800cc0180092225980099b8748008c01cdd500144c8cc892818050009805180580098041baa0028b200c180300098019baa0068a4d13656400401",
+      "hash": "288fea77a0f674c6080aadd8ed3ca42cd5a920bf1f00c0d3e63306e4"
+    },
+    {
+      "title": "locked_forever.locked_forever.else",
+      "redeemer": {
+        "schema": {}
+      },
+      "compiledCode": "585c01010029800aba2aba1aab9eaab9dab9a4888896600264653001300600198031803800cc0180092225980099b8748008c01cdd500144c8cc892818050009805180580098041baa0028b200c180300098019baa0068a4d13656400401",
+      "hash": "288fea77a0f674c6080aadd8ed3ca42cd5a920bf1f00c0d3e63306e4"
     }
   ],
   "definitions": {
