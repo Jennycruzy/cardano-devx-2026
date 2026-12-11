@@ -26,3 +26,5 @@ against: if the code and the spec disagree, one of them is wrong.
 - [`bet.md`](bet.md): a two-party wager that reads a question's final result.
 - [`authority.md`](authority.md): `read_final` for any contract, and the
   authority credential that vouches for one result.
+- [`protection.md`](protection.md): funds locked against a question's result,
+  paid to one party or the other when it settles.
