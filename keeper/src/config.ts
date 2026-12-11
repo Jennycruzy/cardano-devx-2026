@@ -13,6 +13,7 @@
 //   ONCE                1: run one round and stop
 //   REWARD_ADA          reward of each question the question bot asks (default 60)
 //   BET_STAKE_ADA       stake of each bet it offers (default 2.5)
+//   KEEP_ADA           what the answer bot's wallet keeps; earnings above it go to the question bot (default 1000)
 //   ASK_EVERY_MIN       minutes between batches of questions (default 120)
 //   ASK_LEADS_MIN       how far ahead each question of a batch is due (default 30,60,90)
 //   REPLAY_EVERY_MIN    minutes between demo questions (default 60)
@@ -29,6 +30,8 @@ export type Config = {
   once: boolean;
   rewardLovelace: bigint;
   betStakeLovelace: bigint;
+  /** What the answer bot's wallet keeps; the rest goes back to the question bot's wallet. */
+  keepLovelace: bigint;
   plan: AskPlan;
   replayEveryMs: number;
   replayLeadMs: number;
@@ -63,6 +66,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     once: (env.ONCE ?? "") === "1",
     rewardLovelace: lovelace(number(env.REWARD_ADA, 60, "REWARD_ADA")),
     betStakeLovelace: lovelace(number(env.BET_STAKE_ADA, 2.5, "BET_STAKE_ADA")),
+    keepLovelace: lovelace(number(env.KEEP_ADA, 1_000, "KEEP_ADA")),
     plan: {
       everyMs: number(env.ASK_EVERY_MIN, DEFAULT_PLAN.everyMs / 60_000, "ASK_EVERY_MIN") * 60_000,
       leadsMin: leads.length > 0 ? leads : DEFAULT_PLAN.leadsMin,

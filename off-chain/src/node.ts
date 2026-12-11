@@ -224,7 +224,7 @@ export async function openWallet(provider: ChainProvider, networkId: 0 | 1, word
 }
 
 export type { BuiltTx, MeshWallet } from "@meshsdk/core";
-export { TxBuilder } from "@meshsdk/core";
+export { output, TxBuilder } from "@meshsdk/core";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerable, batchDue, batchTimes, cancelByFor, DEFAULT_PLAN, MINUTE, replayDue } from "../src/schedule.ts";
+import { answerable, batchDue, batchTimes, cancelByFor, DEFAULT_PLAN, MINUTE, recycleAmount, replayDue } from "../src/schedule.ts";
 
 const T = Date.UTC(2026, 11, 12, 10, 0, 0);
 
@@ -55,5 +55,18 @@ describe("answering", () => {
     expect(answerable(T - 1, T, T + 20 * MINUTE)).toBe(false);
     expect(answerable(T, T, T + 20 * MINUTE)).toBe(true);
     expect(answerable(T + 20 * MINUTE, T, T + 20 * MINUTE)).toBe(false);
+  });
+});
+
+describe("sending earnings back", () => {
+  const ada = (n: number) => BigInt(n) * 1_000_000n;
+
+  it("sends what is above what the wallet keeps", () => {
+    expect(recycleAmount(ada(1_500), ada(1_000), ada(100))).toBe(ada(500));
+  });
+
+  it("sends nothing for a small surplus", () => {
+    expect(recycleAmount(ada(1_050), ada(1_000), ada(100))).toBe(0n);
+    expect(recycleAmount(ada(500), ada(1_000), ada(100))).toBe(0n);
   });
 });

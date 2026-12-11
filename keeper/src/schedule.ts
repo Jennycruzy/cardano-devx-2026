@@ -43,3 +43,13 @@ export function replayDue(now: number, latestReplayEvent: number | undefined, le
 
 /** A question may be answered from its time until the last moment to answer. */
 export const answerable = (now: number, eventTime: number, answerBy: number) => now >= eventTime && now < answerBy;
+
+/**
+ * What the answer bot's wallet sends back to the question bot's wallet: the
+ * rewards it has earned, so the board can run for days. Nothing unless it
+ * holds well over what it keeps for bonds.
+ */
+export function recycleAmount(balance: bigint, keep: bigint, minimum: bigint): bigint {
+  const spare = balance - keep;
+  return spare >= minimum ? spare : 0n;
+}

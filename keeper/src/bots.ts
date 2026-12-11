@@ -1,6 +1,7 @@
 // The three bots that keep the board alive. They act only through the same
 // public builders anyone else uses, from their own wallets.
 
+import { output } from "../../off-chain/src/node.ts";
 import { offer } from "../../off-chain/src/bet.ts";
 import { nowOf, slotStart } from "../../off-chain/src/context.ts";
 import { answer, ask, cancelAsk, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
@@ -15,7 +16,7 @@ import {
   wrongVerdict,
   type Kind,
 } from "./questions.ts";
-import { answerable, batchDue, batchTimes, cancelByFor, MINUTE, replayDue } from "./schedule.ts";
+import { answerable, batchDue, batchTimes, cancelByFor, MINUTE, recycleAmount, replayDue } from "./schedule.ts";
 import type { Runtime, Wallet } from "./runtime.ts";
 import type { Sources } from "./sources.ts";
 
@@ -186,3 +187,22 @@ export async function replayBotRound(rt: Runtime, sources: Sources, log: Log): P
   return { transient };
 }
 
+
+/** The answer bot's wallet sends its earnings back to the question bot's wallet. */
+export async function recycleRound(rt: Runtime, log: Log): Promise<{ transient: boolean }> {
+  const from = rt.wallets.answerer;
+  const to = rt.wallets.asker;
+  if (!from || !to || from.address === to.address) return { transient: false };
+  try {
+    const utxos = await from.wallet.getUtxos();
+    const balance = utxos.reduce((n, u) => n + BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0"), 0n);
+    const amount = recycleAmount(balance, rt.config.keepLovelace, 100_000_000n);
+    if (amount === 0n) return { transient: false };
+    const built = await rt.ctx.builder.build([output({ address: to.address, value: { lovelace: amount } })], { payer: from.wallet });
+    await rt.send(from, `recycle ${amount / 1_000_000n} ada`, built);
+    return { transient: false };
+  } catch (error) {
+    log(`recycle: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    return { transient: isTransient(error) };
+  }
+}

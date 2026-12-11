@@ -2,7 +2,7 @@
 
 import { readConfig } from "./config.ts";
 import { keeperRound } from "./keeper.ts";
-import { answerBotRound, questionBotRound, replayBotRound } from "./bots.ts";
+import { answerBotRound, questionBotRound, recycleRound, replayBotRound } from "./bots.ts";
 import { runForever } from "./loop.ts";
 import { connect } from "./runtime.ts";
 import { liveSources } from "./sources.ts";
@@ -23,6 +23,7 @@ const round = async () => {
     await questionBotRound(rt, sources, log),
     await answerBotRound(rt, sources, log),
     await replayBotRound(rt, sources, log),
+    await recycleRound(rt, log),
   ];
   if (config.once) stopping = true;
   return { transient: results.some((r) => r.transient) };

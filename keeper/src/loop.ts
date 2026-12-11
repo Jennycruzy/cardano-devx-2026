@@ -4,7 +4,7 @@
 /** Errors that mean "the service is struggling, wait", not "this step is wrong". */
 export function isTransient(error: unknown): boolean {
   const text = String((error as { message?: unknown })?.message ?? error);
-  return /\b(429|500|502|503|504)\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|timed? ?out|fetch failed|rate.?limit|Too Many Requests|Bad Gateway|Service Unavailable|Gateway Time-?out/i.test(text);
+  return /\b(429|500|502|503|504)\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|timed? ?out|fetch failed|XMLHttpRequest is not defined|rate.?limit|Too Many Requests|Bad Gateway|Service Unavailable|Gateway Time-?out/i.test(text);
 }
 
 /** The wait after `failures` rounds in a row failed: doubling, capped. */
