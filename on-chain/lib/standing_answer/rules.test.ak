@@ -14,7 +14,7 @@ use standing_answer/mock.{
 }
 use standing_answer/rules.{fee_of, validate_ask, validate_burn}
 use standing_answer/types.{
-  Answer, AnswerDatum, Answered, CancelAsk, Final, FinaliseUnchallenged,
+  Answer, AnswerDatum, Answered, Cancelled, CancelAsk, Final, FinaliseUnchallenged,
   Question, Terms, Unchallenged, Void, Yes,
 }
 
@@ -57,12 +57,22 @@ fn requester_key() -> ByteArray {
   key
 }
 
-/// A valid cancellation of an unanswered question before its event.
+fn cancelled_datum(datum: AnswerDatum) -> AnswerDatum {
+  AnswerDatum {
+    ..datum,
+    state: Final { answer: Void, evidence_url: "", how: Cancelled },
+  }
+}
+
+/// A valid cancellation of an unanswered question before its event: the
+/// question is kept as a void record and the reward goes back.
 fn cancel_tx() -> Transaction {
   Transaction {
     ..spending(open_datum(), reward + record_ada, 1000, event_time - 1000),
-    mint: from_asset(policy, name(), -1),
-    outputs: [mock.payout(requester(), reward + record_ada)],
+    outputs: [
+      mock.question_output(cancelled_datum(open_datum()), record_ada),
+      mock.payout(requester(), reward),
+    ],
     extra_signatories: [requester_key()],
   }
 }
@@ -294,7 +304,7 @@ test oversized_void_rule_fails() fail {
   )
 }
 
-test burn_works() {
+test burning_a_question_token_fails() fail {
   validate_burn(
     Transaction { ..ask_tx(), mint: from_asset(policy, name(), -1) },
     policy,
@@ -335,15 +345,76 @@ test cancel_by_someone_else_fails() fail {
   do_cancel(Transaction { ..cancel_tx(), extra_signatories: [#"99"] })
 }
 
-test cancel_without_burning_the_token_fails() fail {
-  do_cancel(Transaction { ..cancel_tx(), mint: from_asset(policy, name(), 0) })
+test cancel_keeps_the_question_as_a_void_record() {
+  expect [record, ..] = cancel_tx().outputs
+  expect InlineDatum(raw) = record.datum
+  expect datum: AnswerDatum = raw
+  datum.state == Final { answer: Void, evidence_url: "", how: Cancelled }
+}
+
+test cancel_recording_another_verdict_fails() fail {
+  let datum =
+    AnswerDatum {
+      ..open_datum(),
+      state: Final { answer: Yes, evidence_url: "", how: Cancelled },
+    }
+  do_cancel(
+    Transaction {
+      ..cancel_tx(),
+      outputs: [
+        mock.question_output(datum, record_ada),
+        mock.payout(requester(), reward),
+      ],
+    },
+  )
+}
+
+test cancel_recorded_as_unchallenged_fails() fail {
+  let datum =
+    AnswerDatum {
+      ..open_datum(),
+      state: Final { answer: Void, evidence_url: "", how: Unchallenged },
+    }
+  do_cancel(
+    Transaction {
+      ..cancel_tx(),
+      outputs: [
+        mock.question_output(datum, record_ada),
+        mock.payout(requester(), reward),
+      ],
+    },
+  )
+}
+
+test cancel_with_the_record_below_record_ada_fails() fail {
+  do_cancel(
+    Transaction {
+      ..cancel_tx(),
+      outputs: [
+        mock.question_output(cancelled_datum(open_datum()), record_ada - 1),
+        mock.payout(requester(), reward),
+      ],
+    },
+  )
+}
+
+test cancel_without_a_continuation_fails() fail {
+  do_cancel(
+    Transaction {
+      ..cancel_tx(),
+      outputs: [mock.payout(requester(), reward + record_ada)],
+    },
+  )
 }
 
 test cancel_paying_the_requester_less_fails() fail {
   do_cancel(
     Transaction {
       ..cancel_tx(),
-      outputs: [mock.payout(requester(), reward + record_ada - 1)],
+      outputs: [
+        mock.question_output(cancelled_datum(open_datum()), record_ada),
+        mock.payout(requester(), reward - 1),
+      ],
     },
   )
 }
@@ -352,7 +423,10 @@ test cancel_paying_someone_else_fails() fail {
   do_cancel(
     Transaction {
       ..cancel_tx(),
-      outputs: [mock.payout(other_person(), reward + record_ada)],
+      outputs: [
+        mock.question_output(cancelled_datum(open_datum()), record_ada),
+        mock.payout(other_person(), reward),
+      ],
     },
   )
 }
@@ -362,11 +436,19 @@ test cancel_with_payout_for_another_question_fails() fail {
     Transaction {
       ..cancel_tx(),
       outputs: [
-        with_tag(
-          mock.payout(requester(), reward + record_ada),
-          "other question",
-        ),
+        mock.question_output(cancelled_datum(open_datum()), record_ada),
+        with_tag(mock.payout(requester(), reward), "other question"),
       ],
+    },
+  )
+}
+
+test a_cancelled_question_can_not_be_spent_again() fail {
+  let datum = cancelled_datum(open_datum())
+  do_cancel(
+    Transaction {
+      ..cancel_tx(),
+      inputs: [question_input(question_ref(), datum, record_ada)],
     },
   )
 }
@@ -378,7 +460,10 @@ fn late_cancel_tx(datum: AnswerDatum, lovelace: Int) -> Transaction {
     ..cancel_tx(),
     inputs: [question_input(question_ref(), datum, lovelace)],
     validity_range: interval.after(answer_by + 1),
-    outputs: [mock.payout(requester(), lovelace)],
+    outputs: [
+      mock.question_output(cancelled_datum(datum), record_ada),
+      mock.payout(requester(), lovelace - record_ada),
+    ],
   }
 }
 
@@ -401,12 +486,6 @@ test cancel_at_the_deadline_fails() fail {
   )
 }
 
-test cancel_burning_another_token_fails() fail {
-  do_cancel(
-    Transaction { ..cancel_tx(), mint: from_asset(policy, "another", -1) },
-  )
-}
-
 fn script_requester() -> address.Address {
   address.from_script(
     #"09090909090909090909090909090909090909090909090909090909",
@@ -421,7 +500,10 @@ fn script_cancel_tx() -> Transaction {
   Transaction {
     ..cancel_tx(),
     inputs: [question_input(question_ref(), datum, reward + record_ada)],
-    outputs: [mock.payout(script_requester(), reward + record_ada)],
+    outputs: [
+      mock.question_output(cancelled_datum(datum), record_ada),
+      mock.payout(script_requester(), reward),
+    ],
     extra_signatories: [],
     withdrawals: [Pair(script_requester().payment_credential, 0)],
   }

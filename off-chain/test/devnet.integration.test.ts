@@ -7,6 +7,7 @@ import {
   attacks,
   authorityVouches,
   betSettles,
+  betOnACancelledQuestion,
   cancelled,
   courtSettingsAreFixed,
   courtTokenIsCapped,
@@ -77,6 +78,9 @@ describe.skipIf(!live)("standing answer on a Yaci devnet", () => {
   });
   it.concurrent("fields at their size limits still fit in a transaction", async () => {
     await disputeToVerdict(await world(), "no", "max");
+  });
+  it.concurrent("a bet on a question the requester cancels is refunded at once", async () => {
+    await betOnACancelledQuestion(await world());
   });
   it.concurrent("a bet on an unchallenged answer is paid to the winner", async () => {
     await betSettles(await world(), "unchallenged");

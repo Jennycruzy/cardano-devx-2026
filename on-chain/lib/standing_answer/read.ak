@@ -11,7 +11,7 @@ use aiken/collection/list
 use cardano/address.{Script}
 use cardano/assets.{PolicyId, quantity_of}
 use cardano/transaction.{InlineDatum, Input, NoDatum}
-use standing_answer/types.{AnswerDatum, Final, Verdict}
+use standing_answer/types.{AnswerDatum, Disputed, Final, Open, Verdict}
 
 /// The reference inputs that hold the token `question_nft` of `answer_policy`
 /// at the answer script's address.
@@ -91,6 +91,26 @@ pub fn has_final(
       }
     },
   )
+}
+
+/// Is the question shown, and still unsettled and unanswered or in the court
+/// (open or disputed)? A timeout needs this: an answered question must be
+/// finalised, and a settled one settles its bets, so neither lets a bet be
+/// refunded.
+pub fn is_open_or_disputed(
+  answer_policy: PolicyId,
+  question_nft: ByteArray,
+  reference_inputs: List<Input>,
+) -> Bool {
+  when read_question(answer_policy, question_nft, reference_inputs) is {
+    Some(datum) ->
+      when datum.state is {
+        Open -> True
+        Disputed { .. } -> True
+        _ -> False
+      }
+    None -> False
+  }
 }
 
 /// Is the question settled with exactly `outcome`, according to the reference

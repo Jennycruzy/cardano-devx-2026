@@ -160,11 +160,12 @@ pub fn settle_tx(verdict: Verdict) -> Transaction {
   }
 }
 
-/// A valid timeout transaction.
+/// A valid timeout transaction: the question is shown, still open.
 pub fn timeout_tx() -> Transaction {
   Transaction {
     ..placeholder,
     inputs: [bet_input(matched(), 2 * stake)],
+    reference_inputs: [question_ref(question_in(mock.open_datum().state))],
     outputs: [paid(maker(), stake), paid(taker(), stake)],
     validity_range: interval.after(settle_by()),
   }

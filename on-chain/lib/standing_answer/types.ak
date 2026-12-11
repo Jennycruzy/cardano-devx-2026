@@ -60,6 +60,9 @@ pub type Resolution {
   Unchallenged
   Court
   Expired
+  /// The requester took an unanswered question back. Recorded as void, so
+  /// anything that relies on the question settles at once.
+  Cancelled
 }
 
 pub type State {
@@ -94,7 +97,7 @@ pub type MintAction {
   /// Create a question. The token is named after `seed_ref`, which must be
   /// spent in the same transaction.
   Ask { seed_ref: OutputReference }
-  /// Burn the token (only possible together with `CancelAsk`).
+  /// Refused: a question's token is never burned.
   Burn
 }
 

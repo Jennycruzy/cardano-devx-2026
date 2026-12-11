@@ -25,7 +25,8 @@ use contracts_library/dao/types as dao
 use contracts_library/dao/utils.{spend_redeemer, token_name_from_ref}
 use standing_answer/settings
 use standing_answer/types.{
-  Action, Answer, AnswerDatum, Answered, CancelAsk, Court, Dispute, Disputed,
+  Action, Answer, AnswerDatum, Answered, CancelAsk, Cancelled, Court, Dispute,
+  Disputed,
   Expire, Expired, Final, FinaliseByCourt, FinaliseUnchallenged, No, Open,
   Question, Terms, Unchallenged, Verdict, Void, Yes,
 }
@@ -244,13 +245,9 @@ pub fn validate_ask(
   }
 }
 
-/// Burning is only allowed to remove tokens, and only a spend of a question
-/// UTxO can release one.
-pub fn validate_burn(tx: Transaction, policy_id: PolicyId) -> Bool {
-  tx.mint
-    |> tokens(policy_id)
-    |> dict.to_pairs()
-    |> list.all(fn(Pair(_, amount)) { amount < 0 })
+/// A question's token is never burned: a cancelled question keeps its record.
+pub fn validate_burn(_tx: Transaction, _policy_id: PolicyId) -> Bool {
+  False
 }
 
 // ------------------------------------------------------------------ spend
@@ -310,6 +307,9 @@ fn continuation(own: Own, tx: Transaction) -> (Output, AnswerDatum) {
   (out, datum)
 }
 
+/// Take an unanswered question back. The token stays: the question is
+/// recorded as void (cancelled), the reward goes back to the requester, and
+/// bets that rely on the question settle as void at once.
 fn cancel_ask(own: Own, tx: Transaction) -> Bool {
   expect Open = own.datum.state
   let q = own.datum.question
@@ -322,9 +322,7 @@ fn cancel_ask(own: Own, tx: Transaction) -> Bool {
     Finite(lower) -> lower > q.answer_by
     _ -> False
   }
-  expect [Pair(burned, -1)] = tx.mint
-    |> tokens(own.hash)
-    |> dict.to_pairs()
+  let (out, next) = continuation(own, tx)
   and {
     before_event || after_deadline,
     authorization.is_authorized(
@@ -332,8 +330,12 @@ fn cancel_ask(own: Own, tx: Transaction) -> Bool {
       extra_signatories,
       withdrawals,
     ),
-    burned == own.name,
-    paid_to(tx.outputs, q.requester, own.name) >= lovelace_of(own.output.value),
+    next == AnswerDatum {
+      ..own.datum,
+      state: Final { answer: Void, evidence_url: "", how: Cancelled },
+    },
+    record_ok(out, own),
+    paid_to(tx.outputs, q.requester, own.name) >= q.reward,
   }
 }
 

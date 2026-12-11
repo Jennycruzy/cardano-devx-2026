@@ -5,6 +5,7 @@ import { bringUp, type Protocol } from "./protocol.js";
 import {
   attacks,
   authorityVouches,
+  betOnACancelledQuestion,
   betSettles,
   cancelled,
   disputeToVerdict,
@@ -43,6 +44,7 @@ describe.skipIf(STORE_URL !== "")("on the simulated chain", () => {
     await disputeToVerdict(await world(), "no", "max");
   });
 
+  it("a bet on a question the requester cancels is refunded at once", async () => { await betOnACancelledQuestion(await world()); });
   it("a bet on an unchallenged answer is paid to the winner", async () => { await betSettles(await world(), "unchallenged"); });
   it("a bet on a court verdict is paid to the winner", async () => { await betSettles(await world(), "court no"); });
   it("a bet on a void question is refunded in full", async () => { await betSettles(await world(), "court void"); });

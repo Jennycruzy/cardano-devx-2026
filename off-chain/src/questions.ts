@@ -196,7 +196,9 @@ export async function ask(
 
 /**
  * Take an unanswered question back: before its event time, or after the last
- * moment to answer. The reward returns to the requester, who must sign.
+ * moment to answer. The reward returns to the requester, who must sign. The
+ * question stays as a settled void record, so bets that rely on it settle as
+ * refunds at once.
  */
 export async function cancelAsk(
   ctx: ProtocolContext,
@@ -213,18 +215,14 @@ export async function cancelAsk(
       ? // a short window: a bound far ahead can not be turned into a time by the node
         validity({ until: Math.min(question.eventTime - 1, t + ctx.timing.answerTtlMs) })
       : validity({ from: question.answerBy + 1 });
-  const lovelace = BigInt(q.utxo.output.amount.find((a) => a.unit === "lovelace")!.quantity);
+  const record: State = { kind: "final", answer: "void", evidenceUrl: "", how: "cancelled" };
   return build(
     ctx,
     [
       spendQuestion(ctx, q, { kind: "cancelAsk" }),
-      mint.plutus({
-        script: ctx.scripts.answer,
-        redeemer: { data: burnRedeemer() },
-        assets: { [id]: -1n },
-      }),
+      recordOutput(ctx, q, record),
       guard.pubKey({ keyHash: keyHashOf(question.requester) }),
-      payout(question.requester, lovelace, id),
+      payout(question.requester, question.reward, id),
       window,
     ],
     payer,

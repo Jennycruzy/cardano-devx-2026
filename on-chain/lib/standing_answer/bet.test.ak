@@ -760,6 +760,30 @@ test small_pot_taking_the_waived_fee_is_not_required() fail {
   settling(small, tx)
 }
 
+test settle_fee_exactly_at_the_minimum_is_charged() {
+  // 12 ada each at 5 percent: the fee is exactly the smallest fee output
+  let edge = matched_with_stake(12_000_000)
+  let tx = Transaction {
+    ..settle_tx(Yes),
+    inputs: [bet_input(edge, 24_000_000)],
+    outputs: [
+      paid(maker(), 24_000_000 - 1_200_000),
+      paid(mock.fee_address(), 1_200_000),
+    ],
+  }
+  settling(edge, tx)
+}
+
+test settle_fee_exactly_at_the_minimum_without_the_fee_output_fails() fail {
+  let edge = matched_with_stake(12_000_000)
+  let tx = Transaction {
+    ..settle_tx(Yes),
+    inputs: [bet_input(edge, 24_000_000)],
+    outputs: [paid(maker(), 24_000_000)],
+  }
+  settling(edge, tx)
+}
+
 // ----------------------------------------------------------------- cancel
 
 fn signed_by_maker(tx: Transaction) -> Transaction {
@@ -831,9 +855,38 @@ test timeout_after_settle_by_ok() {
 }
 
 test timeout_with_an_unsettled_question_ok() {
+  timing_out(matched(), timeout_tx())
+}
+
+test timeout_with_a_disputed_question_ok() {
   let tx = Transaction {
     ..timeout_tx(),
-    reference_inputs: [question_ref(question_in(mock.open_datum().state))],
+    reference_inputs: [
+      question_ref(question_in(mock.disputed_datum().state)),
+    ],
+  }
+  timing_out(matched(), tx)
+}
+
+test timeout_without_showing_the_question_fails() fail {
+  let tx = Transaction { ..timeout_tx(), reference_inputs: [] }
+  timing_out(matched(), tx)
+}
+
+test timeout_with_an_answered_question_fails() fail {
+  let tx = Transaction {
+    ..timeout_tx(),
+    reference_inputs: [
+      question_ref(question_in(mock.answered_datum(mock.answered_at()).state)),
+    ],
+  }
+  timing_out(matched(), tx)
+}
+
+test timeout_with_a_cancelled_question_fails() fail {
+  let tx = Transaction {
+    ..timeout_tx(),
+    reference_inputs: [question_ref(question_final(Void))],
   }
   timing_out(matched(), tx)
 }
@@ -900,7 +953,10 @@ test timeout_ignores_a_settled_record_of_another_question_ok() {
       value: from_lovelace(106_000_000) |> add(mock.policy, "other", 1),
     },
   }
-  let tx = Transaction { ..timeout_tx(), reference_inputs: [other] }
+  let tx = Transaction {
+    ..timeout_tx(),
+    reference_inputs: [question_ref(question_in(mock.open_datum().state)), other],
+  }
   timing_out(matched(), tx)
 }
 

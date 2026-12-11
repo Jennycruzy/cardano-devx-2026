@@ -220,8 +220,8 @@ export async function unchallenged(w: World) {
   return id;
 }
 
-/** A requester takes back a question nobody answered. */
-export async function cancelled(w: World) {
+/** Ask a question about something that has not happened yet. */
+async function askLater(w: World): Promise<string> {
   const ctx = ctxOf(w);
   const now = await chainNow(w.env.fetcher);
   const { built: askTx, id } = await ask(ctx, w.actors.requester, {
@@ -234,10 +234,32 @@ export async function cancelled(w: World) {
     answerBy: slotStart(w.env.builder, now + 7_200_000),
   });
   await w.env.send(askTx, "ask");
+  return id;
+}
+
+/** A requester takes back a question nobody answered: it stays as a void record. */
+export async function cancelled(w: World) {
+  const ctx = ctxOf(w);
+  const id = await askLater(w);
+  const requester = await payerAddress(ctx, w.actors.requester);
+  const before = await lovelaceAt(w.env, requester);
   const built = await cancelAsk(ctx, w.actors.requester, id);
   await w.env.send(built, "cancel-ask");
-  expect(await w.env.fetcher.fetchAddressUTxOs(answerAddress(ctx), questionUnit(ctx, id))).toHaveLength(0);
-  expect(paidTo(built, await payerAddress(ctx, w.actors.requester))).toBeGreaterThanOrEqual(REWARD);
+  await expectFinal(w, id, "void", "cancelled");
+  // the requester signed and paid the fee, so it holds the reward back less that fee at most
+  expect((await lovelaceAt(w.env, requester)) - before).toBeGreaterThan(REWARD - 2_000_000n);
+}
+
+/** A bet is made on an open question, then the requester cancels it: the bet is refunded at once. */
+export async function betOnACancelledQuestion(w: World) {
+  const ctx = ctxOf(w);
+  const id = await askLater(w);
+  const bet = await matchedBet(w, id, "yes");
+  await w.env.send(await cancelAsk(ctx, w.actors.requester, id), "cancel-ask");
+  const built = await settleAndCheck(w, bet, "void");
+  expect(paidTo(built, await payerAddress(ctx, w.actors.requester))).toBe(STAKE);
+  expect(paidTo(built, await payerAddress(ctx, w.actors.keeper))).toBe(STAKE);
+  expect(paidTo(built, w.protocol.feeAddress)).toBe(0n);
 }
 
 /** What the court needs before it can decide: a disputed answer and the poll. */
@@ -365,7 +387,6 @@ export async function noVerdict(w: World, how: "no votes" | "draft rejected" | "
   await env.send(built, "expire");
   await expectFinal(w, id, "void", "expired");
   expect(paidTo(built, w.protocol.sinkAddress)).toBe(2n * BOND);
-  expect(paidTo(built, requester)).toBe(REWARD);
   expect((await lovelaceAt(env, w.protocol.sinkAddress)) - sinkBefore).toBe(2n * BOND);
   expect((await lovelaceAt(env, requester)) - requesterBefore).toBe(REWARD);
   expect(await findPoll(ctx, pollId)).toBeUndefined();

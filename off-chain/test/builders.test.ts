@@ -1,4 +1,4 @@
-import { output } from "@meshsdk/core";
+import { output, scriptAddress, serializeAddressObj } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -285,7 +285,44 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const at = await answerAs(w, id, "yes");
     env.sim.advanceTo(at + ANSWER_WINDOW);
     await env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "finalise");
-    await failsWith("take after the record", /script evaluation failed: Spend\[\d\] failed/, take(ctx, market, w.actors.keeper, bet));
+    await failsWith("take after the record", "already settled", take(ctx, market, w.actors.keeper, bet));
+  });
+
+  it("an_offer_that_can_never_be_taken_is_refused_by_the_builder", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const ctx = ctxOf(w);
+    const market = marketOf(w);
+    const past = (await chainNow(env.fetcher)) - 1_000;
+    await failsWith(
+      "offer already out of time",
+      "out of time",
+      offer(ctx, market, w.actors.requester, { questionId: id, side: "yes", stake: 2_400_000n, takerBy: past }),
+    );
+  });
+
+  it("an_offer_that_ran_out_of_time_is_refused_by_the_builder_when_taken", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id, (await chainNow(env.fetcher)) + 60_000);
+    await failsWith("take too late", "out of time", take(ctx, market, w.actors.keeper, bet, { now: (await chainNow(env.fetcher)) + 120_000 }));
+  });
+
+  it("an_offer_whose_value_is_not_its_stake_is_refused_by_the_builder_when_taken", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id);
+    const short = { ...bet, utxo: { ...bet.utxo, output: { ...bet.utxo.output, amount: [{ unit: "lovelace", quantity: "1" }] } } };
+    await failsWith("take a short offer", "not its stake", take(ctx, market, w.actors.keeper, short));
+  });
+
+  it("a_script_maker_is_told_to_cancel_with_its_own_credential", async () => {
+    const w = await world();
+    const id = await askNow(w);
+    const { ctx, market, bet } = await offered(w, id);
+    const scriptMaker = serializeAddressObj(scriptAddress("0a".repeat(28)), 0);
+    const asScript = { ...bet, datum: { ...bet.datum, maker: scriptMaker } as typeof bet.datum };
+    await failsWith("cancel for a script maker", "the maker is a script", cancelBet(ctx, market, w.actors.requester, asScript));
   });
 
   it("a_bet_is_not_settled_before_the_question", async () => {

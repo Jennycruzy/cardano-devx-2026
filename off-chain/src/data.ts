@@ -22,7 +22,7 @@ import {
 export type Verdict = "yes" | "no" | "void";
 
 /** How a question was settled. */
-export type Resolution = "unchallenged" | "court" | "expired";
+export type Resolution = "unchallenged" | "court" | "expired" | "cancelled";
 
 /** The rules a question lives under, copied from Settings when it is asked. */
 export type Terms = {
@@ -84,7 +84,7 @@ export type State =
 export type AnswerDatum = { question: Question; terms: Terms; state: State };
 
 const VERDICTS: Verdict[] = ["yes", "no", "void"];
-const RESOLUTIONS: Resolution[] = ["unchallenged", "court", "expired"];
+const RESOLUTIONS: Resolution[] = ["unchallenged", "court", "expired", "cancelled"];
 
 const utf8Hex = (text: string) => Buffer.from(text, "utf-8").toString("hex");
 const utf8Text = (hex: string) => Buffer.from(hex, "hex").toString("utf-8");
@@ -173,7 +173,7 @@ export const datumToData = (d: AnswerDatum): Data =>
 export const askRedeemer = (seed: { txHash: string; outputIndex: number }): Data =>
   mConStr0([mConStr0([seed.txHash, seed.outputIndex])]);
 
-/** Mint redeemer: burn the question token (with `cancelAsk`). */
+/** Mint redeemer that the policy always refuses: a question's token is never burned. */
 export const burnRedeemer = (): Data => mConStr1([]);
 
 export type Action =

@@ -119,6 +119,18 @@ test read_final_two_candidates_fails() {
   read_final(policy, name(), [final_input(), second]) == None
 }
 
+test read_final_two_tokens_in_one_input_fails() {
+  // one output that holds two of the question token is not a question
+  let i = Input {
+    output_reference: question_ref(),
+    output: Output {
+      ..question_output(final_datum(), reward + record_ada),
+      value: from_lovelace(reward + record_ada) |> add(policy, name(), 2),
+    },
+  }
+  read_final(policy, name(), [i]) == None
+}
+
 test read_final_no_datum_fails() {
   let i = Input {
     output_reference: question_ref(),

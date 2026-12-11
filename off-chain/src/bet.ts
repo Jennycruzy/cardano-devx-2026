@@ -3,6 +3,7 @@ import {
   applyParamsToScript,
   type BuiltTx,
   type Data,
+  deserializeAddress,
   deserializeDatum,
   guard,
   mConStr0,
@@ -124,6 +125,7 @@ export function betActionToData(a: BetAction): Data {
 
 export function decodeBet(datumCbor: string, networkId = 0): BetDatum {
   const j = deserializeDatum<Json>(datumCbor);
+  if (idx(j) !== 0 && idx(j) !== 1) throw new Error("not a bet datum");
   const side = (x: Json): Side => {
     const v = verdictFromJson(x);
     if (v === "void") throw new Error("a bet side can not be void");
@@ -218,11 +220,29 @@ export const settleByOf = (question: QuestionUtxo["datum"]): number =>
 
 export async function findBets(ctx: ProtocolContext, market: BetMarket): Promise<BetUtxo[]> {
   const utxos = await ctx.fetcher.fetchAddressUTxOs(market.address);
-  return utxos.flatMap((utxo) =>
-    utxo.output.plutusData === undefined
-      ? []
-      : [{ utxo, datum: decodeBet(utxo.output.plutusData, ctx.networkId) }],
-  );
+  const questions = new Map<string, QuestionUtxo | undefined>();
+  const bets: BetUtxo[] = [];
+  for (const utxo of utxos) {
+    // anyone can send anything to this address: read only what is a real bet
+    if (utxo.output.plutusData === undefined) continue;
+    if (utxo.output.amount.some((a) => a.unit !== "lovelace")) continue;
+    let datum: BetDatum;
+    try {
+      datum = decodeBet(utxo.output.plutusData, ctx.networkId);
+    } catch {
+      continue;
+    }
+    const held = lovelaceOf(utxo);
+    if (datum.kind === "offer" ? held !== datum.stake : held !== 2n * datum.stake) continue;
+    if (datum.kind === "matched") {
+      if (!questions.has(datum.questionId)) questions.set(datum.questionId, await findQuestion(ctx, datum.questionId));
+      const q = questions.get(datum.questionId);
+      // a matched bet made by a plain payment names a settle time the script would never have written
+      if (q !== undefined && datum.settleBy !== settleByOf(q.datum)) continue;
+    }
+    bets.push({ utxo, datum });
+  }
+  return bets;
 }
 
 /** The bet at `ref`, or an error. */
@@ -254,6 +274,25 @@ function payouts(dues: { address: string; lovelace: bigint }[], tag: Data) {
   return [...total].map(([address, lovelace]) => payoutTo(address, lovelace, tag));
 }
 
+const BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+/** The address type (the first four bits of its first byte) of a bech32 address. */
+function addressTypeOf(address: string): number {
+  const data = address.slice(address.lastIndexOf("1") + 1);
+  const first = BECH32.indexOf(data[0] ?? "");
+  const second = BECH32.indexOf(data[1] ?? "");
+  if (first < 0 || second < 0) throw new Error(`${address} is not a bech32 address`);
+  // the first byte is the first five bits plus the next three
+  return (first << 3 | second >> 2) >> 4;
+}
+
+/** A maker or taker must be paid by a plain output: a key or script payment part, a stake part that is none or inline. */
+export function assertPayableAddress(address: string, who: string): void {
+  const type = addressTypeOf(address);
+  if (type === 4 || type === 5) throw new Error(`the ${who} address has a pointer stake part, which the bet script refuses`);
+  if (type > 7) throw new Error(`the ${who} address is not a payment address`);
+}
+
 // ------------------------------------------------------------------- offer
 
 /**
@@ -271,13 +310,20 @@ export async function offer(
   const q = await requireQuestion(ctx, input.questionId);
   if (q.datum.state.kind === "final") throw new Error("the question is already settled");
   if (input.stake < MIN_STAKE) throw new Error(`the stake must be at least ${MIN_STAKE} lovelace`);
+  // an offer that could never be taken would only tie the stake up until it is cancelled
+  if (input.takerBy <= (await nowOf(ctx))) throw new Error("the offer would already be out of time: takerBy is not in the future");
+  if (q.datum.terms.maxCourt > BET_MARGIN_MS) {
+    throw new Error(`the question's court can last ${q.datum.terms.maxCourt} ms, longer than the ${BET_MARGIN_MS} ms a bet allows; it can never be taken`);
+  }
   const cap = (q.datum.terms.bond * BigInt(q.datum.terms.maxBetPerBondBps)) / 10_000n;
   if (input.stake > cap) throw new Error(`the stake is over the cap of ${cap} lovelace (a share of the bond)`);
+  const maker = await payerAddress(ctx, payer);
+  assertPayableAddress(maker, "maker");
   const datum: BetDatum = {
     kind: "offer",
     questionId: input.questionId,
     side: input.side,
-    maker: await payerAddress(ctx, payer),
+    maker,
     stake: input.stake,
     takerBy: input.takerBy,
   };
@@ -312,7 +358,12 @@ export async function take(
   const offered = bet.datum;
   if (offered.kind !== "offer") throw new Error("only an offer can be taken");
   const q = await requireQuestion(ctx, offered.questionId);
+  if (q.datum.state.kind === "final") throw new Error("the question is already settled, so the bet can not be taken");
+  if (lovelaceOf(bet.utxo) !== offered.stake) {
+    throw new Error(`the offer holds ${lovelaceOf(bet.utxo)} lovelace, not its stake of ${offered.stake}`);
+  }
   const taker = input.taker ?? (await payerAddress(ctx, payer));
+  assertPayableAddress(taker, "taker");
   const matched: Extract<BetDatum, { kind: "matched" }> = {
     kind: "matched",
     questionId: offered.questionId,
@@ -323,6 +374,7 @@ export async function take(
     settleBy: settleByOf(q.datum),
   };
   const now = input.now ?? (await nowOf(ctx));
+  if (now >= offered.takerBy) throw new Error("the offer is out of time");
   const until = Math.min(offered.takerBy, now + ctx.timing.takeTtlMs);
   const built = await build(
     ctx,
@@ -378,6 +430,11 @@ export async function settle(
 export async function cancelBet(ctx: ProtocolContext, market: BetMarket, payer: Payer, bet: BetUtxo): Promise<BuiltTx> {
   const offered = bet.datum;
   if (offered.kind !== "offer") throw new Error("only an unmatched offer can be cancelled");
+  if (deserializeAddress(offered.maker).scriptHash) {
+    throw new Error(
+      "the maker is a script: it must cancel with a transaction that also withdraws zero from its own credential; this builder signs for key makers only",
+    );
+  }
   return build(
     ctx,
     [
@@ -406,13 +463,14 @@ export async function timeoutBet(
   const matched = bet.datum;
   if (matched.kind !== "matched") throw new Error("only a matched bet can time out");
   const q = await findQuestion(ctx, matched.questionId);
+  if (q === undefined) throw new Error("the question of this bet can not be found, so it can not be shown for a refund");
   let from = slotStart(ctx.builder, matched.settleBy);
   if (from < matched.settleBy) from = ctx.builder.timeAt(ctx.builder.slotAt(matched.settleBy) + 1);
   return build(
     ctx,
     [
       spendBet(market, bet, { kind: "timeout" }),
-      q !== undefined && referenceInput({ utxo: q.utxo }),
+      referenceInput({ utxo: q.utxo }),
       ...payouts(betDues(matched, "void", market), tagOf(bet)),
       validity({ from }),
     ],

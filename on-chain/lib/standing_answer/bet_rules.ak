@@ -245,7 +245,11 @@ fn timeout(
   let tag: Data = own_ref
   and {
     lower >= settle_by,
-    !read.has_final(setup.answer_policy, question_nft, tx.reference_inputs),
+    read.is_open_or_disputed(
+      setup.answer_policy,
+      question_nft,
+      tx.reference_inputs,
+    ),
     pays(tx.outputs, [(maker, stake), (taker, stake)], tag),
   }
 }
