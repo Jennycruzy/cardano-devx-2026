@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import type { AnswerDatum } from "@off/data";
+import type { Poll } from "@off/dao";
+import { actionsFor, type ActionContext, phaseOf } from "./phase";
+
+const T0 = 1_800_000_000_000;
+const terms = { answerWindow: 600_000, bond: 5_000_000n, maxCourt: 700_000 };
+const question = { eventTime: T0, answerBy: T0 + 3_600_000, reward: 10n, requester: "r" };
+const datum = (state: unknown) => ({ question, terms, state }) as unknown as AnswerDatum;
+const pollWith = (status: unknown): Poll =>
+  ({
+    id: "p",
+    datum: { startTime: T0, timingConfig: { draftLength: 300_000, votingLength: 180_000, tallyLength: 120_000 }, status },
+  }) as unknown as Poll;
+
+describe("phaseOf", () => {
+  it("follows an unanswered question", () => {
+    const d = datum({ kind: "open" });
+    expect(phaseOf(d, undefined, T0 - 1)).toBe("waiting");
+    expect(phaseOf(d, undefined, T0)).toBe("answerable");
+    expect(phaseOf(d, undefined, question.answerBy + 1)).toBe("lapsed");
+  });
+  it("opens the challenge window at the answer", () => {
+    const d = datum({ kind: "answered", at: T0 });
+    expect(phaseOf(d, undefined, T0 + 599_999)).toBe("challengeable");
+    expect(phaseOf(d, undefined, T0 + 600_000)).toBe("closable");
+  });
+  it("walks the court", () => {
+    const d = datum({ kind: "disputed", proposalId: "p" });
+    expect(phaseOf(d, pollWith({ kind: "Draft" }), T0 + 1000)).toBe("court-draft");
+    expect(phaseOf(d, pollWith({ kind: "Voting" }), T0 + 400_000)).toBe("court-voting");
+    expect(phaseOf(d, pollWith({ kind: "Voting" }), T0 + 500_000)).toBe("court-endable");
+    expect(phaseOf(d, pollWith({ kind: "Tally", votes: [] }), T0 + 520_000)).toBe("court-tally");
+    expect(phaseOf(d, pollWith({ kind: "Tally", votes: [] }), T0 + 700_000)).toBe("court-closable");
+    expect(phaseOf(d, undefined, T0)).toBe("court-closable");
+  });
+  it("is final", () => {
+    expect(phaseOf(datum({ kind: "final" }), undefined, T0)).toBe("final");
+  });
+});
+
+const ctx = (over: Partial<ActionContext>): ActionContext => ({
+  phase: "answerable", signer: true, isRequester: false, isAnswerer: false, takeable: 0, positions: 2, voted: false, ...over,
+});
+const ids = (c: ActionContext) => actionsFor(c).map((a) => a.id);
+
+describe("actionsFor", () => {
+  it("offers bets and an answer while answerable", () => {
+    expect(ids(ctx({}))).toEqual(["bet-yes", "bet-no", "take", "answer"]);
+  });
+  it("disables take when there is nothing to take, with a reason", () => {
+    const take = actionsFor(ctx({})).find((a) => a.id === "take")!;
+    expect(take.enabled).toBe(false);
+    expect(take.why).toMatch(/No open offers/);
+    expect(actionsFor(ctx({ takeable: 2 })).find((a) => a.id === "take")!.enabled).toBe(true);
+  });
+  it("disables everything that signs without a wallet", () => {
+    for (const a of actionsFor(ctx({ signer: false }))) expect(a.enabled).toBe(false);
+  });
+  it("lets anyone but the answerer challenge", () => {
+    const c = actionsFor(ctx({ phase: "challengeable", isAnswerer: true })).find((a) => a.id === "challenge")!;
+    expect(c.enabled).toBe(false);
+    expect(actionsFor(ctx({ phase: "challengeable" })).find((a) => a.id === "challenge")!.enabled).toBe(true);
+  });
+  it("offers a vote only while voting, once", () => {
+    expect(ids(ctx({ phase: "court-voting" }))).toContain("vote");
+    expect(actionsFor(ctx({ phase: "court-voting", voted: true })).find((a) => a.id === "vote")!.enabled).toBe(false);
+    expect(ids(ctx({ phase: "challengeable" }))).not.toContain("vote");
+  });
+  it("offers the next step when one is due", () => {
+    expect(ids(ctx({ phase: "closable" }))).toEqual(["next"]);
+    expect(ids(ctx({ phase: "court-endable" }))).toEqual(["next"]);
+    expect(ids(ctx({ phase: "final" }))).toEqual([]);
+  });
+  it("lets the requester take back a question nobody answered", () => {
+    expect(ids(ctx({ phase: "lapsed", isRequester: true }))).toEqual(["cancel-ask"]);
+    expect(ids(ctx({ phase: "waiting", isRequester: false }))).not.toContain("cancel-ask");
+  });
+});
