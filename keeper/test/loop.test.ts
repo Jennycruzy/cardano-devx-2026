@@ -40,6 +40,14 @@ describe("running rounds", () => {
     expect(waits).toEqual([2_000, 4_000, 1_000, 1_000]);
   });
 
+  it("wakes early for a step that is due before the next tick, but not in a tight loop", async () => {
+    const waits: number[] = [];
+    const outcomes = [{ transient: false, wakeInMs: 12_000 }, { transient: false, wakeInMs: 100 }, { transient: false, wakeInMs: 90_000 }];
+    let i = 0;
+    await runForever(async () => outcomes[i++]!, 60_000, { sleep: async (ms) => void waits.push(ms), stop: () => i >= outcomes.length });
+    expect(waits).toEqual([12_000, 3_000, 60_000]);
+  });
+
   it("treats a round that throws as a failure and goes on", async () => {
     const waits: number[] = [];
     const lines: string[] = [];

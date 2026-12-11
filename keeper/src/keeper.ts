@@ -7,7 +7,7 @@ import { endVoting, findPoll, findVotes, listPolls, phases, tally, winnerOf, typ
 import { finaliseUnchallenged, listQuestions, type QuestionUtxo } from "../../off-chain/src/questions.ts";
 import { isTransient } from "./loop.ts";
 import type { Runtime } from "./runtime.ts";
-import { pickSteps, type BetView, type PollView, type QuestionView, type Snapshot, type Step } from "./steps.ts";
+import { nextDueIn, pickSteps, type BetView, type PollView, type QuestionView, type Snapshot, type Step } from "./steps.ts";
 
 const betKey = (b: BetUtxo) => `${b.utxo.input.txHash}#${b.utxo.input.outputIndex}`;
 
@@ -91,7 +91,7 @@ export async function execute(rt: Runtime, step: Step): Promise<string> {
 }
 
 /** One round of the keeper. Returns whether a struggling service was met. */
-export async function keeperRound(rt: Runtime, log: (line: string) => void): Promise<{ transient: boolean }> {
+export async function keeperRound(rt: Runtime, log: (line: string) => void): Promise<{ transient: boolean; wakeInMs?: number }> {
   const { snapshot } = await snapshotOf(rt);
   const steps = pickSteps(snapshot);
   let transient = false;
@@ -104,5 +104,6 @@ export async function keeperRound(rt: Runtime, log: (line: string) => void): Pro
       if (isTransient(error)) transient = true;
     }
   }
-  return { transient };
+  const wakeInMs = nextDueIn({ ...snapshot, now: await nowOf(rt.ctx) });
+  return { transient, ...(wakeInMs !== undefined && { wakeInMs }) };
 }

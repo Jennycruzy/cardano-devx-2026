@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MARGIN_MS, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
+import { MARGIN_MS, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
 
 const NOW = 2_000_000_000_000;
 const WINDOW = 600_000;
@@ -105,5 +105,26 @@ describe("the picker", () => {
     const snapshot = { now: NOW, questions: [question("a", { kind: "answered", at: NOW - 2 * WINDOW }), question("q", { kind: "final" })], bets: [{ key: "t#1", questionId: "q", settleBy: 0 }] };
     expect(pickSteps(snapshot)).toEqual(pickSteps(snapshot));
     expect(pickSteps(snapshot)).toHaveLength(2);
+  });
+});
+
+describe("when the next step is due", () => {
+  const snap = (questions: QuestionView[], now = NOW) => ({ now, questions, bets: [] });
+  const disputed = (p: PollView) => question("d", { kind: "disputed", at: NOW - 1_000_000, poll: p });
+
+  it("is the moment the count ends, so the court's result is settled at once", () => {
+    const p = poll({ status: "Tally", tallyEnd: NOW + 20_000 });
+    expect(nextDueIn(snap([disputed(p)]))).toBe(20_000 + MARGIN_MS);
+  });
+
+  it("is the soonest of several clocks", () => {
+    const a = question("a", { kind: "answered", at: NOW - WINDOW + 40_000 });
+    const p = poll({ status: "Voting", votingEnd: NOW + 15_000 });
+    expect(nextDueIn(snap([a, disputed(p)]))).toBe(15_000 + MARGIN_MS);
+  });
+
+  it("is nothing when no question waits on a clock", () => {
+    expect(nextDueIn(snap([question("o", { kind: "open" })]))).toBeUndefined();
+    expect(nextDueIn(snap([disputed(poll({ status: "Tally", tallyEnd: NOW - 60_000 }))]))).toBeUndefined();
   });
 });

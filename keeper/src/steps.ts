@@ -84,3 +84,24 @@ export function pickSteps(snapshot: Snapshot): Step[] {
   }
   return steps;
 }
+
+/**
+ * How long until the next step becomes ready, so the keeper can wake for it
+ * instead of waiting out a full tick: a court's result is settled the moment
+ * its count ends, well before anyone could expire the question instead.
+ * Undefined when no question is waiting on a clock.
+ */
+export function nextDueIn(snapshot: Snapshot): number | undefined {
+  const { now } = snapshot;
+  const due: number[] = [];
+  for (const q of snapshot.questions) {
+    const s = q.state;
+    if (s.kind === "answered") due.push(s.at + q.answerWindow);
+    if (s.kind === "disputed" && s.poll !== undefined) {
+      const p = s.poll;
+      due.push(p.status === "Draft" ? p.draftEnd : p.status === "Voting" ? p.votingEnd : p.tallyEnd);
+    }
+  }
+  const waits = due.map((t) => t + MARGIN_MS - now).filter((ms) => ms > 0);
+  return waits.length === 0 ? undefined : Math.min(...waits);
+}

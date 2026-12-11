@@ -13,7 +13,11 @@ export function backoffMs(failures: number, baseMs: number, maxMs = 10 * 60_000)
   return Math.min(baseMs * 2 ** failures, maxMs);
 }
 
-export type Round = () => Promise<{ transient: boolean }>;
+/** `wakeInMs`: something is due sooner than the next tick, so the next round starts then. */
+/** The shortest wait between two rounds. */
+const MIN_WAKE_MS = 3_000;
+
+export type Round = () => Promise<{ transient: boolean; wakeInMs?: number }>;
 
 /** Run `round` every `everyMs`, longer after rounds that hit a struggling service. */
 export async function runForever(
@@ -25,14 +29,18 @@ export async function runForever(
   let failures = 0;
   while (!options.stop?.()) {
     let transient = false;
+    let wakeInMs: number | undefined;
     try {
-      transient = (await round()).transient;
+      const result = await round();
+      transient = result.transient;
+      wakeInMs = result.wakeInMs;
     } catch (error) {
       transient = isTransient(error);
       options.log?.(`round failed: ${String((error as { message?: unknown })?.message ?? error)}`);
     }
     failures = transient ? failures + 1 : 0;
-    const wait = backoffMs(failures, everyMs);
+    let wait = backoffMs(failures, everyMs);
+    if (failures === 0 && wakeInMs !== undefined) wait = Math.min(wait, Math.max(wakeInMs, MIN_WAKE_MS));
     if (failures > 0) options.log?.(`the service is struggling; waiting ${Math.round(wait / 1000)} s`);
     await sleep(wait);
   }
