@@ -68,7 +68,7 @@ const COINGECKO = "https://api.coingecko.com/api/v3/simple/price?ids=cardano&vs_
 const KRAKEN = "https://api.kraken.com/0/public/Ticker?pair=ADAUSD";
 
 export function liveSources(
-  options: { network: "preprod" | "preview"; blockfrostKey?: string; fetch?: Fetch } = { network: "preprod" },
+  options: { network: "preprod" | "preview"; blockfrostKey?: string; koiosToken?: string; fetch?: Fetch } = { network: "preprod" },
 ): Sources {
   const get: Fetch = options.fetch ?? ((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) }));
   const koios = `https://${options.network}.koios.rest/api/v1`;
@@ -82,6 +82,9 @@ export function liveSources(
     }
   };
   const bfHeaders = options.blockfrostKey ? { project_id: options.blockfrostKey } : undefined;
+  // a registered Koios token lifts the public tier's daily cap
+  const koiosToken = options.koiosToken ?? process.env.KOIOS_TOKEN ?? "";
+  const koiosHeaders = koiosToken ? { authorization: `Bearer ${koiosToken}` } : undefined;
   return {
     async coingecko() {
       const r = await json(COINGECKO);
@@ -95,12 +98,12 @@ export function liveSources(
     },
     async koiosBlock(height) {
       const url = `${koios}/blocks?block_height=eq.${height}&select=block_height,block_time`;
-      const r = await json(url);
+      const r = await json(url, koiosHeaders);
       const block = r && parseKoiosBlock(r.body);
       return block === undefined || block === "missing" ? block : { ...block, url };
     },
     async koiosTip() {
-      const r = await json(`${koios}/tip`);
+      const r = await json(`${koios}/tip`, koiosHeaders);
       return r && parseKoiosTip(r.body);
     },
     async blockfrostBlock(height) {
