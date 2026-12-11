@@ -211,6 +211,36 @@ A few examples from the table:
 
 Full protocol text: [`spec/answer.md`](spec/answer.md), [`spec/bet.md`](spec/bet.md), [`spec/authority.md`](spec/authority.md).
 
+## Other contracts that use the answers
+
+A settled answer is a public record, so a contract that has nothing to do with bets can pay out from it. Two were run on preprod against one real question, asked in the keeper's own wording and settled by the answer bot and the keeper with no help from us:
+
+> Is the ADA/USD price on CoinGecko at or above 0.1200 USD at 22:49 UTC on 2026-12-11?
+
+Asked in [`3e306f170a`](https://preprod.cardanoscan.io/transaction/3e306f170a7815127c3e570446444b7908829e4b7889c9c70151525702e4c1ee), answered in [`fd561f1065`](https://preprod.cardanoscan.io/transaction/fd561f1065224a62b99450396604e0a3accbde37e71387fe60f9137d97e35cd0), settled **Yes** in [`2aee6fd717`](https://preprod.cardanoscan.io/transaction/2aee6fd717b2b5687dbff29311cff919f6a7623aa829377c898663c462d5ad49). The site lists both contracts and their live state at [/app/uses](https://bet.38-49-216-59.sslip.io/app/uses).
+
+**The ContractsLibrary vesting contract, unchanged.** The library's vesting contract takes a *credential* as its beneficiary, and a script credential is satisfied by a withdrawal of zero from that script (`authorization.is_authorized`). We gave it the authority script of one result of this question (`authority(answer_policy, question_nft, outcome)`): it passes only in a transaction that references the question's record, with the token under the answer script's own policy at the answer script's address, settled with exactly that result. A copy of the datum elsewhere, a different question's record, an open question and a void question all fail. The vesting script is the library's compiled script as published; nothing of it was changed or rebuilt. Two vaults were locked, one waiting for Yes and one for No.
+
+| Step | Transaction |
+|---|---|
+| Register the Yes and No credentials of the question | [`7884d92fbb`](https://preprod.cardanoscan.io/transaction/7884d92fbb27b44d978893bf920668a1eb961e4c83ca94c1d144e2cbe261f88f) |
+| Lock 3 ADA in the library's vesting contract, released on Yes | [`f91494b5d6`](https://preprod.cardanoscan.io/transaction/f91494b5d668d6d6225a2608f4728e1062242e6b4524b7899cf210bd590c1a31) |
+| Lock 3 ADA in the library's vesting contract, released on No | [`280cb3b53f`](https://preprod.cardanoscan.io/transaction/280cb3b53fc7b0f5c860c62fd379f5478d22d16f022e46dc882abad892ebcb3d) |
+| Open the Yes vault after the question settled Yes (any wallet can build this) | [`7c60a393f2`](https://preprod.cardanoscan.io/transaction/7c60a393f201cbc2970bbd3f6d80effec2218629b43e2607562a57a4af9ad25b) |
+
+Refused before anything was sent, by the script's own check: opening the Yes vault while the question was only answered, and opening the No vault once the question had settled Yes. The messages are saved in [`deployments/preprod-consumers.json`](deployments/preprod-consumers.json). Anyone can build the opening transaction once the answer is final, and the funds go to whoever builds it, so this suits funds meant to be taken by whoever acts on the result (a keeper, a treasury bot), not funds meant for one person.
+
+**Price protection** ([`spec/protection.md`](spec/protection.md)). A new script, `protection(answer_policy)`. Someone locks ADA against a question and names a beneficiary and the result that pays them. When the question settles with that result the beneficiary is paid; on any other result, or if the question is void, the funder is paid; if the question never settles, the funder is refunded after a deadline that is also past the question's last possible court. Anyone can submit the settling transaction, because the script only accepts the right payout. It reads the question with the same `read_final` the bet uses. Two vaults on the one question: one pays the beneficiary on Yes, the other on No.
+
+| Step | Transaction |
+|---|---|
+| Lock 5 ADA, pays the beneficiary on Yes | [`5f2af60c33`](https://preprod.cardanoscan.io/transaction/5f2af60c33584e9aaf9ef4c33399fd6a95597b0b4b52d53b482208f636b117d7) |
+| Lock 5 ADA, pays the beneficiary on No | [`be58ee10e9`](https://preprod.cardanoscan.io/transaction/be58ee10e98836fe5fb5dd817be697ba7c8b66009404cfe27e0d2a8600a16856) |
+| Settle the Yes vault: 5 ADA to the beneficiary | [`20590b2103`](https://preprod.cardanoscan.io/transaction/20590b21036e4a4b6f63312ed457e55db2df84273c773782744b99c6f804e959) |
+| Settle the No vault: 5 ADA back to the funder | [`bdc7b16fcc`](https://preprod.cardanoscan.io/transaction/bdc7b16fcc902d97b7069f9d3e4327540df4969d8c3951b4abab12e8d791ba78) |
+
+Tests: 39 Aiken checks in `protection.test.ak` (right and wrong result for each party, not settled, answered, disputed, a copied question at another address, another question's token, another policy, the question spent instead of read, a short or mis-tagged payout, a pointer address, tokens left behind, two vaults in one transaction, the refund before its deadline and while the court could still run, and a refund with a settled record shown). On the simulated chain, 9 scenarios run the library's vesting contract and the protection script through the real validators for Yes, No and void.
+
 ## What we found building it
 
 Things about cardano-init and ContractsLibrary that took us time, in plain words. Each one is handled in the code.
