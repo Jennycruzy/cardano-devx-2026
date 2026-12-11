@@ -202,6 +202,12 @@ const phases = {
   // after the answer is final, the winner collects, or finds the keeper already paid
   async e3() {
     const a = await open("erin");
+    if (process.env.LS_FROM) {
+      // the same wallet on another site address: its saved keys are copied over once
+      await a.page.goto(`${BASE}/favicon.svg`);
+      const saved = JSON.parse(readFileSync(process.env.LS_FROM, "utf8"));
+      await a.page.evaluate((kv) => { for (const [k, v] of Object.entries(kv)) if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, saved);
+    }
     for (let i = 0; i < 120; i++) {
       await a.page.goto(`${BASE}/app/bets`);
       await a.page.waitForTimeout(8000);

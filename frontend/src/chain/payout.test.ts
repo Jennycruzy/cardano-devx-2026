@@ -9,3 +9,15 @@ describe("what a wallet was paid", () => {
     expect(paidIn(tx, "me")).toBe(4_000_000n);
   });
 });
+
+import { vi } from "vitest";
+import { txInfo } from "./payout";
+describe("tx_info request", () => {
+  it("asks for inputs, which the index leaves out by default", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    await txInfo(["a"], "http://x");
+    expect(JSON.parse(String(f.mock.calls[0]![1].body))._inputs).toBe(true);
+    vi.unstubAllGlobals();
+  });
+});

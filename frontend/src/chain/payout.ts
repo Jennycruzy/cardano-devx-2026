@@ -17,7 +17,7 @@ async function koios<T>(path: string, body: unknown, base = KOIOS_URL): Promise<
 
 export async function txInfo(hashes: string[], base?: string): Promise<Tx[]> {
   if (hashes.length === 0) return [];
-  return koios<Tx[]>("tx_info", { _tx_hashes: hashes }, base);
+  return koios<Tx[]>("tx_info", { _tx_hashes: hashes, _inputs: true }, base);
 }
 
 /** What `address` was paid by a transaction through outputs that carry a datum. */
