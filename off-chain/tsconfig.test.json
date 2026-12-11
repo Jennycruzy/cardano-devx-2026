@@ -8,7 +8,7 @@
     "src",
     "test",
     "vitest.config.ts",
-    "scripts/deploy.ts"
+    "scripts"
   ],
   "exclude": [
     "node_modules",

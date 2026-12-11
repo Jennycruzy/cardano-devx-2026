@@ -1,0 +1,12 @@
+{
+  "network": "preprod",
+  "question": "e2f938669ebed86a2e996dc02724240e8cb74257e7deba60a47de21afde23915",
+  "steps": {
+    "ask": "5bf48ff6398f3111c73ba380bb8309a8ebb5f5f82265467643532a1d5623f373",
+    "bet-offer": "01a370c075c52f08848bb70d9d0dc6fd611c2e0c21e3e812f604894531e8fa0e",
+    "bet-take": "d5625decbbfb62c8ee10dc79babe06e7eba6887947568c3270bfe6ec625b3c3b",
+    "answer": "49e7d4350ea753e02a6dbc01ff781886ab6ef15c842a1810adc52bbb19da254a",
+    "finalise-unchallenged": "38a4d21e8cb7a9c5a9ee783474c37dffab9d329e00803556d910fe5156705a1c",
+    "bet-settle": "399f2341a759bc4e202afa604b864810b8916759acb22c2851202ed16d2227e9"
+  }
+}

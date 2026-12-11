@@ -31,7 +31,9 @@
     "pretest": "npm run bundle-blueprint",
     "test": "vitest run",
     "deploy": "tsx scripts/deploy.ts",
-    "send": "tsx scripts/send.ts"
+    "send": "tsx scripts/send.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "smoke-court": "tsx scripts/smoke-court.ts"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",

@@ -38,7 +38,7 @@ export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosChain;
 
 /**
  * Koios, which needs no key. The one Blockfrost-style path the protocol reads
- * (a token's mint and burn history) is answered from Koios's asset history,
+ * (the latest block and a token's mint and burn history) are answered from Koios's asset history,
  * in the shape Yaci Store lists it.
  */
 export class KoiosChain extends KoiosProvider {
@@ -51,6 +51,10 @@ export class KoiosChain extends KoiosProvider {
   }
 
   override async get(url: string): Promise<any> {
+    if (url === "blocks/latest") {
+      const tip = (await super.get("tip")) as { block_time: number; abs_slot: number; block_no: number }[];
+      return { time: tip[0]!.block_time, slot: tip[0]!.abs_slot, height: tip[0]!.block_no };
+    }
     const history = /^assets\/([0-9a-f]{56})([0-9a-f]*)\/history/.exec(url);
     if (history === null) return super.get(url);
     const rows = (await super.get(
