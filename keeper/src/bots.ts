@@ -88,7 +88,7 @@ async function askOne(rt: Runtime, who: Wallet, kind: Kind, now: number, demo: b
 }
 
 /** The question bot: a few real, checkable questions every couple of hours, each with a small bet on one side. */
-export async function questionBotRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
+export async function questionBotRound(rt: Runtime, sources: Sources, log: Log, between?: () => Promise<unknown>): Promise<{ transient: boolean }> {
   const who = rt.wallets.asker;
   if (!who) return { transient: false };
   try {
@@ -106,7 +106,11 @@ export async function questionBotRound(rt: Runtime, sources: Sources, log: Log):
       log("question bot: the sources can not be read; no questions this round");
       return { transient: true };
     }
-    for (const kind of kinds) await askOne(rt, who, kind, now, false, true);
+    for (const kind of kinds) {
+      await askOne(rt, who, kind, now, false, true);
+      // a batch takes minutes; the other bots' work does not wait for it
+      await between?.();
+    }
     return { transient: false };
   } catch (error) {
     log(`question bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);

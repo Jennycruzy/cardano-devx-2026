@@ -21,10 +21,13 @@ const round = async () => {
   const kept = await keeperRound(rt, log);
   const results = [
     kept,
-    await questionBotRound(rt, sources, log),
-    await matchBotRound(rt, log),
-    await answerBotRound(rt, sources, log),
     await replayBotRound(rt, sources, log),
+    await answerBotRound(rt, sources, log),
+    await matchBotRound(rt, log),
+    await questionBotRound(rt, sources, log, async () => {
+      await replayBotRound(rt, sources, log);
+      await matchBotRound(rt, log);
+    }),
     await recycleRound(rt, log),
   ];
   if (config.once) stopping = true;
