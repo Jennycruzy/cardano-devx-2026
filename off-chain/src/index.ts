@@ -18,3 +18,4 @@ export * from "./dao.js";
 export * from "./court.js";
 export * from "./bet.js";
 export * from "./court-token.js";
+export * from "./record.js";

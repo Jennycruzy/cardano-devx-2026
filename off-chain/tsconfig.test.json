@@ -1,6 +1,17 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "noEmit": true, "rootDir": "." },
-  "include": ["src", "test", "vitest.config.ts"],
-  "exclude": ["node_modules", "dist"]
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": [
+    "src",
+    "test",
+    "vitest.config.ts",
+    "scripts/deploy.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }
