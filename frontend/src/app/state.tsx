@@ -87,7 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
-    const id = setInterval(() => void refresh(), 20_000);
+    const id = setInterval(() => { if (!document.hidden) void refresh(); }, 30_000);
     return () => clearInterval(id);
   }, [refresh]);
   useEffect(() => {
@@ -194,7 +194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [protocol, signer]);
   useEffect(() => {
     void refreshBalances();
-    const id = setInterval(() => void refreshBalances(), 20_000);
+    const id = setInterval(() => { if (!document.hidden) void refreshBalances(); }, 30_000);
     return () => clearInterval(id);
   }, [refreshBalances]);
 
