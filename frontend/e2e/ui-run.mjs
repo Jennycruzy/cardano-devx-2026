@@ -174,6 +174,52 @@ const phases = {
     await record(a);
     await a.ctx.close();
   },
+  // a fresh pair: erin bets YES and frank takes NO on the second bet question
+  async e1() {
+    const a = await open("erin");
+    await wallet(a);
+    await a.page.goto(`${BASE}/app/q/${ids.betQuestion2}`);
+    await a.page.locator("#stake").fill("2");
+    await act(a, "Bet YES", "Offer placed for YES", 300_000);
+    await shot(a, "e-bet-offered");
+    await record(a);
+    await a.ctx.close();
+  },
+  async e2() {
+    const b = await open("frank");
+    await wallet(b);
+    await b.page.goto(`${BASE}/app/q/${ids.betQuestion2}`);
+    await b.page.waitForSelector("text=Take NO", { timeout: 120_000 });
+    for (let i = 0; i < 60; i++) {
+      if (await b.page.getByRole("button", { name: "Take NO" }).first().isEnabled()) break;
+      await b.page.waitForTimeout(10_000);
+    }
+    await act(b, "Take NO", "You took NO", 300_000);
+    await shot(b, "f-bet-taken");
+    await record(b);
+    await b.ctx.close();
+  },
+  // after the answer is final, the winner collects, or finds the keeper already paid
+  async e3() {
+    const a = await open("erin");
+    for (let i = 0; i < 120; i++) {
+      await a.page.goto(`${BASE}/app/bets`);
+      await a.page.waitForTimeout(8000);
+      if (await a.page.getByRole("button", { name: /Collect winnings|Settle/ }).count()) {
+        await shot(a, "e-before-collect");
+        await act(a, /Collect winnings|Settle/, /Paid out|Already paid out/, 300_000);
+        break;
+      }
+      if (await a.page.getByRole("heading", { name: "Paid out" }).count()) break;
+      await a.page.waitForTimeout(15_000);
+    }
+    await a.page.goto(`${BASE}/app/bets`);
+    await a.page.getByRole("heading", { name: "Paid out" }).waitFor({ timeout: 120_000 });
+    say("erin sees", (await a.page.locator("h2:has-text('Paid out') + .panel").innerText()).replace(/\s+/g, " "));
+    await shot(a, "e-paid-out");
+    await record(a);
+    await a.ctx.close();
+  },
   // the hosted site: pages load without errors and a fresh wallet is funded by the faucet
   async hosted() {
     const d = await open("dave");

@@ -6,7 +6,8 @@
     "bot-wrong-answer": "b9c60397a3fab212508639378df6c180e00a39d19d1835e2c04a4b1037eebe77",
     "ask-replay-question-2": "0e8a8c984b2f2e705574fc3fc386d33ec23fb299cce868936a4b8cbb0208a6fe",
     "bot-wrong-answer-2": "6d40251990cb33342b97d3d9feb8246b404da9742a6be7dda8dbf9a550ed7ff3",
-    "bot-right-answer": "ea0503af7d599671483071ca222d412a9fe1872fcab0c29ba4a813f45f3b9da3"
+    "bot-right-answer": "ea0503af7d599671483071ca222d412a9fe1872fcab0c29ba4a813f45f3b9da3",
+    "ask-second-bet-question": "aaab6326a2c10ce84f593785bee9dedd2ac33639b7a7ad51111fd9fee30d0ef1"
   },
   "ui": {
     "alice": [
@@ -80,6 +81,58 @@
         "step": "Test ADA from the faucet",
         "tx": "c16276e40a21bf7ad6db833e831be2ac14b0a5919b50d4263b1462e4624af2bd"
       }
+    ],
+    "erin": [
+      {
+        "step": "Test ADA from the faucet",
+        "tx": "939fb8f60d143e14a8975b9bd91faeeefdac036573c1fade2fe5748dcc7572b9"
+      },
+      {
+        "step": "Bet YES",
+        "tx": "f5bc695b2ac463e82daba91a51b06955b8c2a2d4d3bcaa33e84b8cccfe41cf3b"
+      }
+    ],
+    "frank": [
+      {
+        "step": "Test ADA from the faucet",
+        "tx": "5296d8040f3f5bd2a699c01097f4126fd5ccf323e6d338bc9342f255fc70e492"
+      },
+      {
+        "step": "Take offer",
+        "tx": "98185244a4a1e561f728481b71aeebf37c125620cf14f690e80438b6dd99992c"
+      }
     ]
+  },
+  "court": {
+    "question": "db3b8b1a427683da2228f397a202060110baed0964c5c12fde1836264143e8db",
+    "closingTx": "d04dba39edd370289c31d4d0725767e0eb3f2657de07bd67bc7d6544caff75e7",
+    "terms": {
+      "bondLovelace": "5000000",
+      "rewardLovelace": "70000000",
+      "feeBps": 200,
+      "feeLovelace": "1400000"
+    },
+    "expectedToChallengerLovelace": "78600000",
+    "expectedFormula": "2 x bond + reward - fee",
+    "outputsToChallengerLovelace": [
+      "78600000",
+      "1373039"
+    ],
+    "outputsToFeeAddressLovelace": [
+      "1400000"
+    ],
+    "matches": true
+  },
+  "betKeeperSettle": {
+    "tx": "ea4b68427315000acd72a024774eb2baadbae6ecef25347d35c39ea2a4dfdb81",
+    "settledBy": "keeper wallet",
+    "stakeEachLovelace": "2000000",
+    "potLovelace": "4000000",
+    "feeBps": 100,
+    "feeLovelace": "0 (a fee under 1.2 ADA is waived)",
+    "expectedToWinnerLovelace": "4000000",
+    "paidToWinnerLovelace": "4000000",
+    "winner": "alice (YES; the answer was YES)",
+    "matches": true
   }
 }
