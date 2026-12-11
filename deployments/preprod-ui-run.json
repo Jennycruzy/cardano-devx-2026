@@ -7,7 +7,8 @@
     "ask-replay-question-2": "0e8a8c984b2f2e705574fc3fc386d33ec23fb299cce868936a4b8cbb0208a6fe",
     "bot-wrong-answer-2": "6d40251990cb33342b97d3d9feb8246b404da9742a6be7dda8dbf9a550ed7ff3",
     "bot-right-answer": "ea0503af7d599671483071ca222d412a9fe1872fcab0c29ba4a813f45f3b9da3",
-    "ask-second-bet-question": "aaab6326a2c10ce84f593785bee9dedd2ac33639b7a7ad51111fd9fee30d0ef1"
+    "ask-second-bet-question": "aaab6326a2c10ce84f593785bee9dedd2ac33639b7a7ad51111fd9fee30d0ef1",
+    "bot-right-answer-2": "02b59a7e957264f80fc31d0dfd4e8bfc839dab2764f16cf327e4ee897a12cee3"
   },
   "ui": {
     "alice": [
