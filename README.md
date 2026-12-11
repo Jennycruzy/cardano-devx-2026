@@ -155,3 +155,63 @@ A few examples from the table:
 - A challenger cannot reset a wrong answer for free: if the court reaches no result, both bonds go to the sink.
 - A copy of a question datum without the question's token is never accepted in its place.
 
+## How it works
+
+```
+  Ask                Answer              Challenge window             Final
+  reward locked      YES / NO / VOID     anyone may dispute           the answerer is paid
+  one source,        + bond locked       (10 min on preprod)
+  one UTC time  -->  after the time  --> no dispute ----------------> reward + bond back, minus fee
+                                              |
+                                           dispute: an equal bond locked,
+                                           a court poll opened in the same transaction
+                                              |
+                                  DAO court:  draft -> voting -> count
+                                              |
+                       YES / NO / VOID wins ---> the side that matches takes both bonds + reward, minus fee
+                       no winner -------------> both bonds to the sink, reward back, recorded VOID
+
+  Bet: maker offers a side and a stake; taker matches it; once the question is Final,
+  anyone settles the bet from the final answer. A VOID answer refunds both sides.
+```
+
+1. Someone asks a yes/no question with a reward, one named source, one exact UTC time and a rule for when the answer is void. A bet can only be taken once the question can no longer be cancelled.
+2. After that time, anyone can answer YES, NO or VOID by locking a bond.
+3. If nobody challenges within the window, the answer is final and the answerer takes the reward and the bond back.
+4. If someone thinks it is wrong, they lock an equal bond. The same transaction opens a poll in the DAO. People holding the court token vote for YES, NO or VOID.
+5. The winning option settles the question. The matching side takes both bonds and the reward, minus the fee.
+6. Bets read the final answer. If the answer is VOID, or the court reaches no result, both sides get their stake back.
+7. Anyone can submit the time-based steps (finalise, count votes, expire, settle a bet). The keeper does it for the hosted app, and needs no special rights.
+
+Full protocol text: [`spec/answer.md`](spec/answer.md), [`spec/bet.md`](spec/bet.md), [`spec/authority.md`](spec/authority.md).
+
+## What we found building it
+
+Things about cardano-init and ContractsLibrary that took us time, in plain words. Each one is handled in the code.
+
+- **The court token must be a native token.** ADA cannot be staked in the library's DAO, so we mint a capped test token (`tCOURT`) for preprod: [`court_token.ak`](on-chain/validators/court_token.ak).
+- **An unregistered winner blocks a poll forever.** If the winning effect's stake credential is not registered, the poll can never end. Deployment registers all three effect credentials with `accept_registration` and then checks it. Some providers report an unregistered credential as active, so the deploy step tries the registration unless the record shows it done.
+- **The library's fixed 2 ADA for a poll output falls short for a six-decimal token's datum.** Our builder sizes the poll output for its datum and refuses to build when it is over the validator's cap.
+- **The person who opens a poll cannot vote on it at once.** A challenger needs two stake positions, so the app's "lock court stake" step creates two.
+- **Settings authority is full trust in the library.** An authority can change what a court does. For the court we use a one-time gate that approves a single transaction, so after launch nobody can propose, apply or close.
+- **A poll can be closed with no winner by anyone.** Then nothing forces the question into that transaction. We added an expiry path that works with or without the poll.
+- **Indexers disagree.** Indexers list a token's history in different shapes and orders (Yaci's differs from what we first assumed). We confirm a burned poll from the token's whole mint and burn history and treat an unreadable history as "not burned".
+- **The wallet caches UTxOs for 10 seconds.** A transaction built right after another can spend something already spent, unless the wallet and the contracts share one provider ([`off-chain/Justfile`](off-chain/Justfile) notes the fix).
+
+## Words we use
+
+| Word | Meaning |
+|---|---|
+| Question | A yes/no fact with a source, an exact time and a void rule, asked with a reward |
+| Answer | YES, NO or VOID, posted with a bond after the question's time |
+| Bond | Money the answerer and the challenger each lock. The wrong side loses it |
+| Challenge window | Time after an answer in which anyone can dispute it |
+| Court | The ContractsLibrary DAO: holders of the court token vote on one poll per dispute |
+| Poll | The DAO vote opened by a dispute, with three options: YES, NO, VOID |
+| Verdict | The option that wins the poll |
+| Final | A settled question. It stays on chain as a record that cannot be spent again |
+| VOID | No winner: the fact could not be decided under the question's rule |
+| Keeper | Anyone who submits the time-based steps. Needs no authority |
+| Burner wallet | A test wallet the app makes in your browser, filled by the faucet |
+| Effect | A small script that runs only when the court picks its option |
+
