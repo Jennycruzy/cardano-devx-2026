@@ -41,12 +41,12 @@ describe("bets opening", () => {
 });
 
 describe("the replay question", () => {
-  it("is asked when there is none, then every seven minutes", () => {
+  it("is asked when there is none, then every six minutes", () => {
     const lead = 11 * MINUTE;
     expect(replayDue(T, undefined, lead)).toBe(true);
     const event = T + lead;
-    expect(replayDue(T + 6 * MINUTE, event, lead)).toBe(false);
-    expect(replayDue(T + 7 * MINUTE, event, lead)).toBe(true);
+    expect(replayDue(T + 5 * MINUTE, event, lead)).toBe(false);
+    expect(replayDue(T + 6 * MINUTE, event, lead)).toBe(true);
   });
 
   it("always leaves a wrong answer open to challenge", () => {
@@ -61,7 +61,7 @@ describe("the replay question", () => {
       const open = events.filter((e) => at >= e + 2 * MINUTE && at < e + window);
       expect(open.length).toBeGreaterThan(0);
     }
-    expect(REPLAY_EVERY_MS).toBe(7 * MINUTE);
+    expect(REPLAY_EVERY_MS).toBe(6 * MINUTE);
   });
 });
 

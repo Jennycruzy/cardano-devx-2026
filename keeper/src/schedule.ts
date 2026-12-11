@@ -35,10 +35,10 @@ export function cancelByFor(now: number, eventTime: number, beforeMs = 60 * MINU
 
 /**
  * The replay bot asks a new demo question this often. A wrong answer can be
- * challenged for ten minutes, so a new one every seven keeps at least one
+ * challenged for ten minutes, so a new one every six keeps at least one
  * open at all times, even when a round runs a little late.
  */
-export const REPLAY_EVERY_MS = 7 * MINUTE;
+export const REPLAY_EVERY_MS = 6 * MINUTE;
 
 export function replayDue(now: number, latestReplayEvent: number | undefined, leadMs: number, everyMs = REPLAY_EVERY_MS): boolean {
   if (latestReplayEvent === undefined) return true;
