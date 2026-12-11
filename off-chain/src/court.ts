@@ -125,13 +125,18 @@ type Entry = Parameters<typeof build>[1];
  * that figure from the output so the builder works out the ledger's minimum
  * for it (the datum carries three effect hashes and the thresholds).
  */
-function withLedgerMinimum(parts: readonly unknown[], _pollId: string): Entry {
-  return parts.map((part) => {
+export function withLedgerMinimum(parts: readonly unknown[], _pollId: string): Entry {
+  let patched = 0;
+  const out = parts.map((part) => {
     const p = part as { kind?: string; label?: string; output?: { amount: Record<string, unknown> } };
     if (p?.kind !== "output" || p.label !== "proposal" || !p.output) return part;
     const { coin: _coin, ...amount } = p.output.amount;
+    patched++;
     return { ...p, output: { ...p.output, amount } };
-  }) as unknown as Entry;
+  });
+  // a library that stops labelling or fixing the output would leave the 2 ada in place
+  if (patched !== 1) throw new Error(`expected one poll output to size for its datum, found ${patched}`);
+  return out as unknown as Entry;
 }
 
 /** The poll output holds the ledger's minimum for it, and no more than the validator allows. */
@@ -151,6 +156,24 @@ async function disputedPoll(ctx: ProtocolContext, proposalId: string): Promise<P
   const poll = await findPoll(ctx, proposalId);
   if (poll === undefined) throw new Error(`poll ${proposalId} is not open`);
   return poll;
+}
+
+/**
+ * The effect script the question's own terms name for `verdict`. A question
+ * keeps the terms it was asked under, so this is what its court must end with,
+ * not whatever this deployment derives today.
+ */
+function effectNamedBy(
+  ctx: ProtocolContext,
+  terms: { effectYes: string; effectNo: string; effectVoid: string },
+  verdict: Verdict,
+) {
+  const named = { yes: terms.effectYes, no: terms.effectNo, void: terms.effectVoid }[verdict];
+  const script = Object.values(ctx.scripts.effects).find((e) => e.hash === named);
+  if (script === undefined) {
+    throw new Error(`the question's terms name effect ${named} for ${verdict}, which this deployment does not have`);
+  }
+  return script;
 }
 
 /**
@@ -187,7 +210,7 @@ export async function finaliseByCourt(
         proposalUtxo: poll.utxo,
         datum: poll.datum,
         validFrom,
-        winnerEffect: { script: ctx.scripts.effects[verdict] },
+        winnerEffect: { script: effectNamedBy(ctx, terms, verdict) },
       }),
     ],
     payer,

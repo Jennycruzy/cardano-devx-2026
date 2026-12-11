@@ -121,9 +121,17 @@ export function questionOutput(
   });
 }
 
+/**
+ * The least an output carrying a tag can hold: below the ledger's minimum the
+ * transaction would be refused. The protocol asks for payouts of "at least"
+ * what is owed, so a smaller due is topped up by whoever builds the transaction.
+ */
+export const MIN_PAYOUT = 1_300_000n;
+
 /** A payout, tagged with the question token's name so two questions never share one. */
 export function payout(address: string, lovelace: bigint, id: string) {
-  return output({ address, value: { lovelace }, datum: { type: "inline", data: id } });
+  const held = lovelace < MIN_PAYOUT ? MIN_PAYOUT : lovelace;
+  return output({ address, value: { lovelace: held }, datum: { type: "inline", data: id } });
 }
 
 /** The question record that stays at the script once settled. */
