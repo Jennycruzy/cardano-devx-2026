@@ -1,0 +1,72 @@
+import { useEffect, useState } from "react";
+
+import { useChain } from "../app/state";
+import { addressUrl, KOIOS_URL, KOIOS_TOKEN, tokenUrl } from "../config";
+import { holderShares, type Holders as Shares, type HolderRow } from "../lib/holders";
+import { short } from "../lib/format";
+
+/** Who holds the test court token, read live from the chain index. */
+export default function HoldersPanel() {
+  const { loaded } = useChain();
+  const [shares, setShares] = useState<Shares | null>(null);
+  const [failed, setFailed] = useState(false);
+  const dep = loaded.ok ? loaded.deployment : null;
+  const token = dep?.record.params.courtToken;
+  const policy = token?.policyId;
+  const name = token?.name;
+
+  useEffect(() => {
+    if (!policy || !name) return;
+    let live = true;
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (KOIOS_TOKEN) headers.authorization = `Bearer ${KOIOS_TOKEN}`;
+    fetch(`${KOIOS_URL}/asset_addresses?_asset_policy=${policy}&_asset_name=${name}`, { headers })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((rows: HolderRow[]) => live && setShares(holderShares(rows)))
+      .catch(() => live && setFailed(true));
+    return () => { live = false; };
+  }, [policy, name]);
+
+  if (!dep || !token) return null;
+  const labels = new Map<string, string>();
+  const stake = dep.record.scripts?.stake?.address;
+  if (stake) labels.set(stake, "Court stake script (locked by voters)");
+  if (dep.bet) labels.set(dep.bet.feeAddress, "Faucet and bet fee address");
+
+  return (
+    <div className="panel">
+      <h2>Who holds the court</h2>
+      <p>Votes weigh by court token. This is the live list of holders of the test token on preprod, read from the chain just now.</p>
+      {failed && <p className="muted">The chain index could not be reached. Try again in a moment.</p>}
+      {!shares && !failed && <p className="muted">Reading the chain...</p>}
+      {shares && (
+        <>
+          <p>
+            <b>Total supply held: {shares.total.toLocaleString("en-US")}</b> across {shares.count} addresses. The largest holder has <b>{shares.largest.toFixed(2)}%</b>.
+          </p>
+          <table>
+            <thead>
+              <tr><th>#</th><th>Holder</th><th>Tokens</th><th>Share</th></tr>
+            </thead>
+            <tbody>
+              {shares.top.map((h, i) => (
+                <tr key={h.address}>
+                  <td>{i + 1}</td>
+                  <td>
+                    <a href={addressUrl(h.address)} target="_blank" rel="noreferrer">{short(h.address, 10)}</a>
+                    {labels.has(h.address) && <div className="small muted">{labels.get(h.address)}</div>}
+                  </td>
+                  <td>{h.quantity.toLocaleString("en-US")}</td>
+                  <td>{h.percent.toFixed(2)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="small muted" style={{ marginTop: 12 }}>
+            The token's rules let it be made once and never burned, so the supply cannot shrink. Most of it still sits in the wallet that made it; the faucet holds a smaller stock and hands each new wallet 300. A real deployment would use a token its own community already holds. <a href={tokenUrl(token.policyId + token.name)} target="_blank" rel="noreferrer">See the token on Cardanoscan</a>.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

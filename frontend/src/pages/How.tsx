@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import HoldersPanel from "../components/Holders";
 import { DEFILLAMA_HACKS, repoDoc } from "../config";
 
 export default function How() {
@@ -32,6 +33,8 @@ export default function How() {
         <h2>The test wallet</h2>
         <p>The wallet made in your browser is a recovery phrase kept in this browser's storage. Export it from the wallet button to keep it, or reset it to forget it. It holds test ADA only. If you prefer, connect a Cardano extension such as Lace or Eternl that is set to the preprod network.</p>
       </div>
+
+      <HoldersPanel />
 
       <div className="panel">
         <h2>Why this exists</h2>
