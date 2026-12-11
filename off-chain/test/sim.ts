@@ -29,9 +29,8 @@ export class SimChain implements IFetcher, ISubmitter {
   private readonly applied = new Set<string>();
   private readonly pending = new Map<string, BuiltTx>();
   private funded = 0;
-  /** Transactions that touched each unit, oldest first. */
-  private readonly history = new Map<string, string[]>();
-  private readonly byTx = new Map<string, { inputs: UTxO[]; outputs: UTxO[] }>();
+  /** The mints and burns of each unit, oldest first, as an indexer's asset history lists them. */
+  private readonly history = new Map<string, { tx_hash: string; action: "minted" | "burned"; amount: string }[]>();
   /** When set, history lookups fail (as an indexer outage would). */
   historyDown = false;
   readonly log: { txHash: string; step: string; size: number; fee: bigint; mem: bigint; steps: bigint }[] = [];
@@ -133,12 +132,20 @@ export class SimChain implements IFetcher, ISubmitter {
     const consumed = built.inputs.map((i) => this.all.get(`${i.txHash}#${i.outputIndex}`)!);
     const created = built.outputs.map((out) => toMeshUtxo(out));
     for (const out of built.outputs) this.add(toMeshUtxo(out));
-    this.byTx.set(hash, { inputs: consumed, outputs: created });
-    for (const u of [...consumed, ...created]) {
+    // a unit that is in the outputs more than in the inputs was minted, and in fewer, burned
+    const net = new Map<string, bigint>();
+    const tally = (u: UTxO, sign: bigint) => {
       for (const a of u.output.amount) {
-        const list = this.history.get(a.unit) ?? [];
-        if (list[list.length - 1] !== hash) this.history.set(a.unit, [...list, hash]);
+        if (a.unit !== "lovelace") net.set(a.unit, (net.get(a.unit) ?? 0n) + sign * BigInt(a.quantity));
       }
+    };
+    consumed.forEach((u) => tally(u, -1n));
+    created.forEach((u) => tally(u, 1n));
+    for (const [unit, change] of net) {
+      if (change === 0n) continue;
+      const list = this.history.get(unit) ?? [];
+      list.push({ tx_hash: hash, action: change > 0n ? "minted" : "burned", amount: (change < 0n ? -change : change).toString() });
+      this.history.set(unit, list);
     }
     this.applied.add(hash);
     return hash;
@@ -160,18 +167,10 @@ export class SimChain implements IFetcher, ISubmitter {
 
   async get(url: string): Promise<never> {
     if (url === "blocks/latest") return { time: Math.floor(this.clock / 1000), slot: this.slot } as never;
-    const asset = /^assets\/([0-9a-f]+)\/transactions/.exec(url);
+    const asset = /^assets\/([0-9a-f]+)\/history/.exec(url);
     if (asset) {
       if (this.historyDown) throw new Error("simulated chain: the history is unavailable");
-      const list = this.history.get(asset[1]!) ?? [];
-      return list.slice(-1).map((tx_hash) => ({ tx_hash })) as never;
-    }
-    const io = /^txs\/([0-9a-f]+)\/utxos/.exec(url);
-    if (io) {
-      const tx = this.byTx.get(io[1]!);
-      if (tx === undefined) throw new Error("simulated chain: unknown transaction");
-      const shape = (u: UTxO) => ({ amount: u.output.amount });
-      return { inputs: tx.inputs.map(shape), outputs: tx.outputs.map(shape) } as never;
+      return [...(this.history.get(asset[1]!) ?? [])].reverse().slice(0, 1) as never;
     }
     throw new Error(`simulated chain: no ${url}`);
   }

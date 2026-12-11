@@ -102,26 +102,19 @@ export async function findPoll(ctx: ProtocolContext, id: string): Promise<Poll |
   return undefined;
 }
 
-type TxIo = { amount?: { unit: string; quantity: string }[] };
-
 /**
- * Whether the poll's token was burned on chain: its latest transaction spends
- * the token and creates no output holding it. This reads the chain's history
- * of the token, so an indexer that merely lacks the poll (lag, a gap) does not
- * count; when the history can not be read the answer is false.
+ * Whether the poll's token was burned on chain: the latest entry in the
+ * token's mint and burn history is a burn. The history is a chain record (the
+ * same on every indexer), so an indexer that merely lacks the poll (lag, a
+ * gap) does not count; when the history can not be read the answer is false.
  */
 export async function pollBurnConfirmed(ctx: ProtocolContext, id: string): Promise<boolean> {
   const unit = ctx.scripts.proposal.hash + id;
   try {
-    const history = (await ctx.fetcher.get(`assets/${unit}/transactions?order=desc&count=1`)) as
-      | { tx_hash?: string }[]
+    const history = (await ctx.fetcher.get(`assets/${unit}/history?order=desc&count=1`)) as
+      | { action?: string }[]
       | undefined;
-    const last = history?.[0]?.tx_hash;
-    if (last === undefined) return false;
-    const io = (await ctx.fetcher.get(`txs/${last}/utxos`)) as { inputs?: TxIo[]; outputs?: TxIo[] };
-    const holds = (list?: TxIo[]) =>
-      (list ?? []).some((o) => (o.amount ?? []).some((a) => a.unit === unit && BigInt(a.quantity) > 0n));
-    return holds(io.inputs) && !holds(io.outputs);
+    return history?.[0]?.action === "burned";
   } catch {
     return false;
   }

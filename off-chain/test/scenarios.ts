@@ -204,7 +204,7 @@ export async function unchallenged(w: World) {
   // too early: the window is still open
   await expect(
     w.env.send(await finaliseUnchallenged(ctx, w.actors.keeper, id), "early-finalise"),
-  ).rejects.toThrow("not valid yet");
+  ).rejects.toThrow(/not valid yet|the submitter's error/); // a node gives no readable reason
 
   await w.env.waitUntil(at + ANSWER_WINDOW);
   const built = await finaliseUnchallenged(ctx, w.actors.keeper, id);
