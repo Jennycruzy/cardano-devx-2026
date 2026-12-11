@@ -46,14 +46,17 @@ const ctx = (over: Partial<ActionContext>): ActionContext => ({
 const ids = (c: ActionContext) => actionsFor(c).map((a) => a.id);
 
 describe("actionsFor", () => {
-  it("offers bets and an answer while answerable", () => {
-    expect(ids(ctx({}))).toEqual(["bet-yes", "bet-no", "take", "answer"]);
+  it("offers an answer, and no bets, once the event time has come", () => {
+    expect(ids(ctx({}))).toEqual(["answer"]);
+  });
+  it("offers bets before the event time", () => {
+    expect(ids(ctx({ phase: "waiting", now: T0 - 5000 }))).toEqual(["bet-yes", "bet-no", "take"]);
   });
   it("disables take when there is nothing to take, with a reason", () => {
-    const take = actionsFor(ctx({})).find((a) => a.id === "take")!;
+    const take = actionsFor(ctx({ phase: "waiting", now: T0 - 500 })).find((a) => a.id === "take")!;
     expect(take.enabled).toBe(false);
     expect(take.why).toMatch(/No open offers/);
-    expect(actionsFor(ctx({ takeable: 2 })).find((a) => a.id === "take")!.enabled).toBe(true);
+    expect(actionsFor(ctx({ phase: "waiting", now: T0 - 500, takeable: 2 })).find((a) => a.id === "take")!.enabled).toBe(true);
   });
   it("disables everything that signs without a wallet", () => {
     for (const a of actionsFor(ctx({ signer: false }))) expect(a.enabled).toBe(false);

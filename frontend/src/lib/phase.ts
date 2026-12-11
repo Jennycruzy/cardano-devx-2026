@@ -101,10 +101,11 @@ export function nextStepLabel(phase: Phase, poll: Poll | undefined): string | nu
 export function actionsFor(c: ActionContext, poll?: Poll): ActionView[] {
   const out: ActionView[] = [];
   const need = (ok: boolean, why: string) => (ok ? undefined : why);
-  const betsOpen = c.phase !== "final" && c.phase !== "lapsed";
+  // a bet is placed and taken only before the event: afterwards the result can be known
+  const betsOpen = c.phase === "waiting";
   const noWallet = need(c.signer, "Create or connect a wallet first.");
 
-  if (betsOpen && c.phase !== "closable" && !c.phase.startsWith("court-")) {
+  if (betsOpen) {
     const early = need(c.now >= c.cancelBy, "Bets open once the question can no longer be taken back.");
     out.push({ id: "bet-yes", label: "Bet YES", enabled: c.signer, why: noWallet });
     out.push({ id: "bet-no", label: "Bet NO", enabled: c.signer, why: noWallet });

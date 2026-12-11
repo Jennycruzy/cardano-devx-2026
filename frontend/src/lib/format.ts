@@ -33,3 +33,10 @@ export function utc(ms: number): string {
 }
 
 export const short = (s: string, n = 8) => (s.length <= 2 * n + 1 ? s : `${s.slice(0, n)}…${s.slice(-n)}`);
+
+/** A lovelace amount as plain ADA digits for an input box: "2.5", "5". */
+export function adaInput(lovelace: bigint): string {
+  const whole = lovelace / LOVELACE;
+  const frac = (lovelace % LOVELACE).toString().padStart(6, "0").replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : String(whole);
+}

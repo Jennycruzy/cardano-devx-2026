@@ -46,6 +46,7 @@ export function QuestionCard({ q, snapshot, now }: { q: QuestionUtxo; snapshot: 
       </div>
       <div className="meta">
         <span>Bond {ada(q.datum.terms.bond)}</span>
+        <span>Largest bet {ada((q.datum.terms.bond * BigInt(q.datum.terms.maxBetPerBondBps)) / 10_000n)}</span>
         <span>Reward {ada(q.datum.question.reward)}</span>
         {matched > 0 && <span>{matched} matched</span>}
         <span>{utc(q.datum.question.eventTime)}</span>

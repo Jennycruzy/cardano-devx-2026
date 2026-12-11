@@ -12,7 +12,7 @@ import type { Protocol } from "../chain/protocol";
 import type { Snapshot } from "../chain/snapshot";
 import { offersOn } from "../chain/snapshot";
 import { actionsFor, phaseOf, type ActionId } from "../lib/phase";
-import { ada, parseAda, short } from "../lib/format";
+import { ada, adaInput, parseAda, short } from "../lib/format";
 import { Act, Chip, TxLink, useToast } from "./ui";
 
 /** Everything a person can do on one question, as the question's state allows. */
@@ -21,7 +21,8 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
 }) {
   const w = useWallet();
   const say = useToast();
-  const [stake, setStake] = useState("5");
+  const betCap = (q.datum.terms.bond * BigInt(q.datum.terms.maxBetPerBondBps)) / 10_000n;
+  const [stake, setStake] = useState(() => adaInput(betCap < 5_000_000n ? betCap : 5_000_000n));
   const [evidence, setEvidence] = useState("");
   const [verdict, setVerdict] = useState<Verdict>("yes");
   const [positions, setPositions] = useState<Position[]>([]);
@@ -68,7 +69,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
   const has = (id: ActionId) => list.find((a) => a.id === id);
   const why = (id: ActionId) => has(id)?.why;
 
-  const cap = (datum.terms.bond * BigInt(datum.terms.maxBetPerBondBps)) / 10_000n;
+  const cap = betCap;
   const stakeL = parseAda(stake);
   const stakeErr =
     stakeL === undefined ? "Enter an amount like 5 or 2.5."
@@ -82,7 +83,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
 
   const bet = (side: "yes" | "no") => async () => {
     if (!env) return;
-    toast(`Offer placed for ${side.toUpperCase()}.`)(await act.placeBet(env, { questionId: q.id, side, stake: stakeL!, takerBy: datum.question.answerBy }));
+    toast(`Offer placed for ${side.toUpperCase()}.`)(await act.placeBet(env, { questionId: q.id, side, stake: stakeL!, takerBy: datum.question.eventTime }));
   };
 
   return (
@@ -95,7 +96,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
           <div className="field">
             <label htmlFor="stake">Your stake (ADA)</label>
             <input id="stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} />
-            {stakeErr ? <div className="err">{stakeErr}</div> : <div className="hint">Someone matches it. The winner takes both stakes less a {datum.terms.feeBps / 100}% fee on the reward.</div>}
+            {stakeErr ? <div className="err">{stakeErr}</div> : <div className="hint">The most on this question is {ada(cap)}, {datum.terms.maxBetPerBondBps / 100}% of its {ada(datum.terms.bond)} bond. Someone matches it. The winner takes both stakes less a {datum.terms.feeBps / 100}% fee on the reward.</div>}
           </div>
           <div className="row">
             <Act kind="yes" disabled={!has("bet-yes")!.enabled || stakeErr !== null} title={why("bet-yes")} onClick={bet("yes")}>Bet YES</Act>
@@ -105,7 +106,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
         </div>
       )}
 
-      {phase !== "final" && (
+      {phase === "waiting" && (
         <div className="panel">
           <h3>Open offers</h3>
           {offers.length === 0 ? <p className="muted small">None yet. Place the first one above.</p> : (
