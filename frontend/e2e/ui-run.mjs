@@ -174,6 +174,15 @@ const phases = {
     await record(a);
     await a.ctx.close();
   },
+  // write a user's transactions into the record again
+  async rerecord() {
+    for (const name of ["alice", "bob", "carol"]) {
+      const u = await open(name);
+      await u.page.goto(`${BASE}/app/bets`);
+      await record(u);
+      await u.ctx.close();
+    }
+  },
   // user C: ask a question through the form
   async p6() {
     const c = await open("carol");

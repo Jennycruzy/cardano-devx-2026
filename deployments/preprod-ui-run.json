@@ -64,6 +64,16 @@
         "step": "Ask question",
         "tx": "c3ba2f591dc817c754f56e1417d3100bf7dc584e9815b233cd2a206b8279127e"
       }
+    ],
+    "bob": [
+      {
+        "step": "Test ADA from the faucet",
+        "tx": "4f96b82be1d9ffc8cc886cbf38eeff4c2a07e4f72ce339321396dbdcea598bc9"
+      },
+      {
+        "step": "Take offer",
+        "tx": "fd234155842eb4b7c494c2d110d9ef2bf0f78fc66d03f74604dae01c0fa00278"
+      }
     ]
   }
 }

@@ -35,10 +35,10 @@ export async function send(built: BuiltTx, step: string, file?: string): Promise
   await confirm(provider, built.txHash);
   console.log(`${step}: ${built.txHash}`);
   if (file) {
-    let steps: Record<string, string> = {};
-    try { steps = JSON.parse(readFileSync(file, "utf8")).steps; } catch { /* first write */ }
-    steps[step] = built.txHash;
-    writeFileSync(file, JSON.stringify({ network: "preprod", steps }, null, 2) + "\n");
+    let record: { network: string; steps: Record<string, string> } = { network: "preprod", steps: {} };
+    try { record = JSON.parse(readFileSync(file, "utf8")); } catch { /* first write */ }
+    record.steps[step] = built.txHash;
+    writeFileSync(file, JSON.stringify(record, null, 2) + "\n");
   }
   return built.txHash;
 }
