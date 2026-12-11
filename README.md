@@ -4,6 +4,8 @@
 
 [![test](https://github.com/Jennycruzy/cardano-devx-2026/actions/workflows/test.yml/badge.svg)](https://github.com/Jennycruzy/cardano-devx-2026/actions/workflows/test.yml)
 
+For reviewers: [JUDGES.md](JUDGES.md) is a 10-minute path, [CLAIMS.md](CLAIMS.md) lists every claim and how to check it, [FEEDBACK.md](FEEDBACK.md) holds our notes on the tools.
+
 Two people bet ADA on a public fact. Whoever is wrong pays, and no single key decides who was right. The answer is posted with a bond, anyone can challenge it inside a time window, and a vote of the ContractsLibrary DAO settles a challenge. The bet reads the final answer and pays out by itself.
 
 ## The problem
