@@ -1,0 +1,16 @@
+{
+  "network": "preprod",
+  "steps": {
+    "ask": "d7de6cd1e0daea087f60a9249a13335c4e8196e3ea79dc70838724e4dc2eb10f",
+    "answer-wrong": "57e34139c213fe10e087798cd426c3659ab5b3cbaa09b3068dc78bc27855e475",
+    "stake-position-92e9f6": "92e9f6e3ce6548d5eaaa726062a1ab26622a29076512f691509055fd02174cee",
+    "stake-position-b87530": "b875300939b1798c96233821bacc5e412bf1910d4fb93c1000168291d484009b",
+    "stake-position-b586d0": "b586d048f41feafd480f9a4c24c77287ffa05c115709204d237cec9ba2fe43e9",
+    "dispute": "8f1250ad61d81cfba43fe974850c7846c200a484d0fe3f5dac4b22699b0723f8",
+    "accept-draft": "33ba0148cdf3c17947afe6423c9f890696fccddba35d3f4e58a00c690487eab7",
+    "vote-yes": "53f3fe22dc3620d476ad2a031be7bdf2fa6718d47ee50f48b7b905b90ab28f52",
+    "end-voting": "72952ff6f76472ce77efbe503e1680bf09d058af22664579c4740162a15587b0",
+    "tally": "668e6b9af7399cfb0a028107205972daedbdbe39f1fb75df54ea77ff2ada198d",
+    "finalise-by-court": "dd22fd468a86193fa681f05da14ee556841a3e4e64a0deb96a591b03824e3679"
+  }
+}

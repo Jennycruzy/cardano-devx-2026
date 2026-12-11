@@ -106,7 +106,7 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
               return (
                 <li key={s.key} className={s.status === "skip" ? "skip" : s.status}>
                   <span className="dot" />
-                  <b>{s.title}{s.key === "answered" && "answer" in state && s.status !== "todo" ? `: ${state.answer.toUpperCase()}` : ""}</b>
+                  <b>{s.title}{s.key === "answered" && (state.kind === "answered" || state.kind === "disputed") ? `: ${state.answer.toUpperCase()}` : ""}</b>
                   {s.detail && <span className="small muted">{s.detail}</span>}
                   {s.key === "court" && poll && <CourtLine poll={poll} protocol={protocol} />}
                   {hash && s.status !== "todo" && s.status !== "skip" && <div className="small">Transaction <TxLink hash={hash} /></div>}

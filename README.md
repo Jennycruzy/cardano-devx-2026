@@ -30,7 +30,7 @@ A moment from the app: Ama and Kofi disagree about whether ADA will close above 
 | Watch the keeper's board | Open [/app](https://bet.38-49-216-59.sslip.io/app). Questions are asked, answered and settled on a schedule by the keeper and its demo bots. Every card links to its transactions. | 1 minute | No |
 | Replay a faked result | Open [/app/replay](https://bet.38-49-216-59.sslip.io/app/replay). A labelled demo bot posts a wrong answer on purpose, and a new one every seven minutes, so one is always open to challenge. Challenge it, vote, and watch the court overturn it and the bond change hands. A simulation of the one-key path sits beside it. | The court itself takes about 15 minutes (10 minute draft, 3 minutes of voting, 2 minutes of counting). Or read the recorded run in the table below | Burner wallet to take part; none to watch |
 | Read a recorded run | Open any transaction in "Check it yourself" below. | 2 minutes | No |
-| Run the tests | `just test-on-chain` runs 2,635 Aiken checks. Full steps in "Run it". | About 3 minutes | No |
+| Run the tests | `just test-on-chain` runs 2,638 Aiken checks. Full steps in "Run it". | About 3 minutes | No |
 
 ## Check it yourself
 
@@ -57,6 +57,19 @@ Every hash below comes from the records in [`deployments/`](deployments/). Each 
 | Answer with a bond, after the event | [`6d55d3f1bf…853ddf`](https://preprod.cardanoscan.io/transaction/6d55d3f1bf303ce91a236add3f2734ec645edccd0722f7b5c48c1ee843853ddf) |
 | Nobody challenged: the answer becomes final | [`d42bb81616…b023cb`](https://preprod.cardanoscan.io/transaction/d42bb816166f6f2224d8a55daa0d0ae0f5bd0826072d1174749c492ce6b023cb) |
 | Bet paid out from the final answer | [`b569099b1c…825d67`](https://preprod.cardanoscan.io/transaction/b569099b1cb48bb23c0712260221d46dfcf0b8cfdea4dfc7190e45f114825d67) |
+
+**A faked block-time answer, challenged and overturned by the court** ([`preprod-court-after-update.json`](deployments/preprod-court-after-update.json)). The question names a real source (the preprod chain's block times) and appears under past runs on [/app/replay](https://bet.38-49-216-59.sslip.io/app/replay).
+
+| Step | Transaction |
+|---|---|
+| Ask a question about a block's time | [`d7de6cd1e0…2eb10f`](https://preprod.cardanoscan.io/transaction/d7de6cd1e0daea087f60a9249a13335c4e8196e3ea79dc70838724e4dc2eb10f) |
+| A wrong answer (NO) is posted with a bond | [`57e34139c2…55e475`](https://preprod.cardanoscan.io/transaction/57e34139c213fe10e087798cd426c3659ab5b3cbaa09b3068dc78bc27855e475) |
+| Challenge: second bond locked, court poll opened | [`8f1250ad61…0723f8`](https://preprod.cardanoscan.io/transaction/8f1250ad61d81cfba43fe974850c7846c200a484d0fe3f5dac4b22699b0723f8) |
+| Poll moves from draft to voting | [`33ba0148cd…87eab7`](https://preprod.cardanoscan.io/transaction/33ba0148cdf3c17947afe6423c9f890696fccddba35d3f4e58a00c690487eab7) |
+| Vote YES, the answer the source supports | [`53f3fe22dc…b28f52`](https://preprod.cardanoscan.io/transaction/53f3fe22dc3620d476ad2a031be7bdf2fa6718d47ee50f48b7b905b90ab28f52) |
+| Voting ends | [`72952ff6f7…5587b0`](https://preprod.cardanoscan.io/transaction/72952ff6f76472ce77efbe503e1680bf09d058af22664579c4740162a15587b0) |
+| Votes counted | [`668e6b9af7…da198d`](https://preprod.cardanoscan.io/transaction/668e6b9af7399cfb0a028107205972daedbdbe39f1fb75df54ea77ff2ada198d) |
+| Court's result settles the question: the challenger takes both bonds and the reward | [`dd22fd468a…4e3679`](https://preprod.cardanoscan.io/transaction/dd22fd468a86193fa681f05da14ee556841a3e4e64a0deb96a591b03824e3679) |
 
 **A wrong answer, challenged and overturned by the court** ([`preprod-court.json`](deployments/preprod-court.json))
 
@@ -147,11 +160,11 @@ Run against the current main branch. The CI run on the same commit passed, inclu
 
 | Suite | Result |
 |---|---|
-| Aiken (`aiken check`, zero warnings) | 2,635 checks, 0 errors. 449 test functions, 22 of them property tests that run many generated cases |
-| Off-chain builders and protocol on a simulated chain | 77 tests passed |
+| Aiken (`aiken check`, zero warnings) | 2,638 checks, 0 errors. 460 test functions, 22 of them property tests that run many generated cases |
+| Off-chain builders and protocol on a simulated chain | 79 tests passed |
 | Devnet end-to-end on Yaci (runs in CI, 18 scenarios) | 18 passed in CI. Dispute and court verdict for YES, NO and VOID; no votes; draft never accepted; poll closed by a stranger; unchallenged payout; cancel; fake polls and copies of a question; court token cap; court settings immutable; fields at their size limits; bets on a court verdict, on a void question and on an unchallenged answer; authority credential; Settings changes |
-| Frontend (Vitest) | 65 tests passed |
-| Keeper and demo bots (Vitest) | 74 tests passed |
+| Frontend (Vitest) | 70 tests passed |
+| Keeper and demo bots (Vitest) | 81 tests passed |
 
 Payouts on preprod match the terms to the lovelace (table above). Of the 18 devnet scenarios, "fields at their size limits" builds a transaction with every text field at its maximum and checks it fits.
 
@@ -230,7 +243,7 @@ Things about cardano-init and ContractsLibrary that took us time, in plain words
 
 | Taken from the starter or the library | Built during the hackathon |
 |---|---|
-| The `cardano-init` scaffold: folder layout, top-level `Justfile`, Yaci devnet scripts, the blueprint-to-off-chain bundling step | All validators: answer, bet, authority, effect, court token and launch gate, with their rules and 449 Aiken tests |
+| The `cardano-init` scaffold: folder layout, top-level `Justfile`, Yaci devnet scripts, the blueprint-to-off-chain bundling step | All validators: answer, bet, authority, effect, court token and launch gate, with their rules and 460 Aiken tests |
 | ContractsLibrary v0.2.0 (Apache-2.0): the DAO validators, Settings, `withdraw_zero`, `authorization`, and the `@contracts-library/meshjs` builders | Transaction builders for every action, the deploy and verify code, and the devnet end-to-end suite |
 | Aiken stdlib, MeshJS, Yaci DevKit | The keeper, the demo bots, the frontend and its server, the faucet |
 | The sample gift card contract that came with the scaffold (removed) | `spec/` protocol documents, `SECURITY.md`, the preprod deployment and every transaction record in `deployments/` |
