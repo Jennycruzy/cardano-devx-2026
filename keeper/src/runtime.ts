@@ -39,9 +39,16 @@ export async function connect(config: Config, log: (line: string) => void): Prom
   if (record.bet === undefined) throw new Error("the deployment record names no bet fee");
   const market = betMarket(ctx, record.bet);
 
+  // two bots that share one phrase share one wallet object, so they never spend an output the other just spent
+  const opened = new Map<string, MeshWallet>();
   const open = async (name: string, phrase: string | undefined): Promise<Wallet | undefined> => {
     if (phrase === undefined) return undefined;
-    const wallet = await openWallet(provider, 0, phrase.split(/\s+/));
+    const key = phrase.trim().split(/\s+/).join(" ");
+    let wallet = opened.get(key);
+    if (wallet === undefined) {
+      wallet = await openWallet(provider, 0, key.split(" "));
+      opened.set(key, wallet);
+    }
     return { name, wallet, address: await wallet.getChangeAddress() };
   };
   const keeper = (await open("keeper", config.mnemonics.keeper))!;
