@@ -16,8 +16,9 @@ Lives in `on-chain/lib/standing_answer/read.ak`.
   payment credential is `Script(answer_policy)`. The answer script is both the
   token policy and the spending script, and the token never leaves that
   address, so a copied datum without the token proves nothing.
-- It returns `Some(verdict)` only when the datum state is `Final`. Open,
-  Answered and Disputed give `None`.
+- It returns `Some(verdict)` only when the datum state is `Final`. Open, Answered and Disputed give `None`.
+  A question its requester cancelled is a `Final` record with the verdict
+  `Void` (how: cancelled), so it reads as `Some(Void)`.
 - If more than one reference input holds the token, or the datum is not
   inline, it returns `None`.
 - Related helpers: `read_question` (the datum in any state), `has_final`

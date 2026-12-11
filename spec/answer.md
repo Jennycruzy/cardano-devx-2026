@@ -39,7 +39,7 @@ States live in the datum of one UTxO that holds the question token.
 ```
             Ask
              |
-           Open ----CancelAsk----> (token burned, reward back to requester)
+           Open ----CancelAsk----> Final (Cancelled, answer Void, reward back to requester)
              |
            Answer
              |
@@ -55,7 +55,7 @@ States live in the datum of one UTxO that holds the question token.
 | Transition | Who | When |
 |---|---|---|
 | Ask: nothing to Open | Requester | Any time. Mints the question token. |
-| CancelAsk: Open to burned | Requester (signature, or withdraw-0 for a script) | Before the event time, or after the answer deadline with no answer. |
+| CancelAsk: Open to Final (Cancelled) | Requester (signature, or withdraw-0 for a script) | Before the event time, or after the answer deadline with no answer. The token stays: the question becomes a void record that holds `record_ada`, and the reward goes back, so bets that rely on the question refund at once. |
 | Answer: Open to Answered | Anyone | Whole validity range between event time and answer deadline. Adds exactly one bond. |
 | Dispute: Answered to Disputed | Anyone | Upper bound strictly before the answer time plus the window. Adds exactly one bond and mints one poll token. |
 | FinaliseUnchallenged: Answered to Final | Anyone | Lower bound at or after the answer time plus the window. |
@@ -96,7 +96,7 @@ backdated to shorten its window.
 ### Redeemers
 
 ```
-MintAction  = Ask { seed_ref } | Burn
+MintAction  = Ask { seed_ref } | Burn   (Burn is always refused)
 Action      = CancelAsk | Answer { answer, answerer, evidence_url }
             | Dispute | FinaliseUnchallenged | FinaliseByCourt | Expire
 ```
@@ -268,7 +268,7 @@ settlement transaction.
 
 ## Invariants
 
-1. One token per question. It leaves the script only when burned by CancelAsk.
+1. One token per question. It never leaves the script and is never burned: every question ends as a record, including a cancelled one.
 2. Value is conserved: the continuation holds exactly what is expected and
    every lovelace that leaves goes to a payout of that action.
 3. Payouts are tagged with the question token name.

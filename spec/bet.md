@@ -26,7 +26,7 @@ Redeemer      Take { taker } | Settle | Cancel | Timeout
 ```
   Offer ----Take----> Matched ----Settle----> paid from the Final record
     |                    |
-  Cancel (maker)       Timeout (after settle_by, no Final record) --> both refunded
+  Cancel (maker)       Timeout (after settle_by, question shown open or disputed) --> both refunded
 ```
 
 Creating an Offer is a plain payment to the script address with the datum. No
@@ -72,8 +72,12 @@ Every spend:
 **Cancel**: the maker authorises (signature or withdrawal); the datum must be
 an Offer.
 
-**Timeout**: lower bound at or after `settle_by`, and no reference input is a
-`Final` record of the question; both sides are refunded their stake.
+**Timeout**: lower bound at or after `settle_by`, and the question is shown as
+a reference input in the Open or Disputed state; both sides are refunded their
+stake. A settled question settles its bets (a cancelled one is a void record,
+so it refunds them too), and an answered one has to be finalised first, so
+hiding the record can not dodge a result. Because the question's token never
+leaves the script, it can always be shown.
 
 ## Invariants
 
@@ -100,15 +104,31 @@ an Offer.
 | Void with a fee or one side only | full refund | `settle_void_*_fails` |
 | Cancel by someone else, or a matched bet | maker signature, Offer only | `cancel_*_fails` |
 | Early timeout | lower bound | `timeout_one_millisecond_early_fails` |
-| Timeout with the Final record shown | Final reference refuses | `timeout_with_a_settled_question_fails` |
+| Timeout with the Final record shown or hidden, or on an answered question | the question must be shown open or disputed | `timeout_with_a_settled_question_fails`, `timeout_without_showing_the_question_fails`, `timeout_with_an_answered_question_fails` |
+| The requester cancels a question that has bets | cancelling writes a void record instead of burning, so the bets refund at once | `cancel_keeps_the_question_as_a_void_record` |
 | Pointer addresses | address rule | `take_*_with_pointer_fails` |
 
 ## Residual risks
 
-- A loser can submit Timeout without showing the Final record. This only works
-  after `settle_by`, which is later than the latest time a record can exist
-  (the longest court, its grace period, and a 7 day margin). Keepers should
-  settle well before.
+- Settling relies on someone finalising the question and then settling the
+  bet. Both are open to anyone; `settle_by` (the longest court, its grace
+  period and a 7 day margin after the answer deadline) gives them time. A
+  keeper that finalises and settles every matched bet as soon as it can is
+  part of the hosted app.
+- `settle_by` is not the latest time a record can exist: finalising has only a
+  lower bound, so a record may appear after it. That is why Timeout needs the
+  question shown open or disputed rather than only "no record".
+- A requester can cancel a question before its event time even when bets on
+  it exist. The bets then settle as void and each side gets its stake back; a
+  maker who is also the requester can use this to leave a bet that turned bad,
+  at the cost of the other side's wait for the refund and of the fee-free
+  void. Front ends should show "the asker can cancel until the event time".
+- A payout to a Plutus V1 script address can not spend an inline datum; use a
+  key or a V2 or V3 script address.
+- The Matched output keeps the offer's stake credential, so the maker's stake
+  key delegates both stakes.
+- `registerAuthority` registers three credentials per question and each
+  registration deposit stays locked; register only the results a market uses.
 - Many bets on one question can add up past its bond. The cap is per bet.
   Front ends should show the total open against the bond.
 - A Take is allowed while the question is Answered. A taker who sees an answer
