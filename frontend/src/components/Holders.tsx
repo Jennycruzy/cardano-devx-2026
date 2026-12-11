@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 
+import { listPositions } from "@off/dao";
+
 import { useChain } from "../app/state";
 import { addressUrl, KOIOS_URL, KOIOS_TOKEN, NETWORK, repoDoc, tokenUrl } from "../config";
 import { holderShares, type Holders as Shares, type HolderRow } from "../lib/holders";
 import { short } from "../lib/format";
+import { stakeWeights, type Weights } from "../lib/weight";
 
 // The record of the court tokens sent to the script with no spending path, if there is one.
 const lockFiles = import.meta.glob("../../../deployments/*-court-lock.json", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -18,7 +21,9 @@ function lockedAddress(): string | undefined {
 
 /** Who holds the test court token, read live from the chain index. */
 export default function HoldersPanel() {
-  const { loaded } = useChain();
+  const { loaded, protocol } = useChain();
+  const [weights, setWeights] = useState<Weights | null>(null);
+  const [weightFailed, setWeightFailed] = useState(false);
   const [shares, setShares] = useState<Shares | null>(null);
   const [failed, setFailed] = useState(false);
   const dep = loaded.ok ? loaded.deployment : null;
@@ -39,7 +44,18 @@ export default function HoldersPanel() {
     return () => { live = false; };
   }, [policy, name, locked]);
 
+  const ctx = protocol?.ctx;
+  useEffect(() => {
+    if (!ctx) return;
+    let live = true;
+    listPositions(ctx)
+      .then((ps) => live && setWeights(stakeWeights(ps.map((p) => ({ owner: p.datum.owner.kind === "key" ? p.datum.owner.hash : "script " + p.datum.owner.hash, stake: p.stake })))))
+      .catch(() => live && setWeightFailed(true));
+    return () => { live = false; };
+  }, [ctx]);
+
   if (!dep || !token) return null;
+  const deployerKey = dep.record.params.settingsAuthKeyHash;
   const labels = new Map<string, string>();
   const stake = dep.record.scripts?.stake?.address;
   if (stake) labels.set(stake, "Court stake script (locked by voters)");
@@ -49,7 +65,36 @@ export default function HoldersPanel() {
   return (
     <div className="panel">
       <h2>Who holds the court</h2>
-      <p>Votes weigh by court token. This is the live list of holders of the test token on preprod, read from the chain just now.</p>
+      <p>Only court token staked in a court stake position votes; tokens sitting in a wallet do not. The first figure is the voting weight, read from the stake positions on chain just now. The table after it lists who holds the token at all.</p>
+      <h3>Voting weight</h3>
+      {weightFailed && <p className="muted">The stake positions could not be read. Try again in a moment.</p>}
+      {!weights && !weightFailed && <p className="muted">Reading the stake positions...</p>}
+      {weights && (
+        <>
+          <p>
+            <b>{weights.total.toLocaleString("en-US")} staked</b> by {weights.owners.length} owners. The largest owner has <b>{weights.largest.toFixed(2)}%</b> of the staked total.
+          </p>
+          <table>
+            <thead>
+              <tr><th>#</th><th>Position owner</th><th>Staked</th><th>Share of voting weight</th></tr>
+            </thead>
+            <tbody>
+              {weights.owners.map((o, i) => (
+                <tr key={o.owner}>
+                  <td>{i + 1}</td>
+                  <td>
+                    {short(o.owner, 8)}
+                    <div className="small muted">{o.owner === deployerKey ? "Deployer key. " : ""}{o.positions} position{o.positions === 1 ? "" : "s"}</div>
+                  </td>
+                  <td>{o.stake.toLocaleString("en-US")}</td>
+                  <td>{o.percent.toFixed(2)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <h3 style={{ marginTop: 22 }}>Token holders</h3>
       {failed && <p className="muted">The chain index could not be reached. Try again in a moment.</p>}
       {!shares && !failed && <p className="muted">Reading the chain...</p>}
       {shares && (
