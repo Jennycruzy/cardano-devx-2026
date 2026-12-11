@@ -107,3 +107,26 @@ What each browser wallet did in the app:
 | Bet paid by the keeper after a YES answer (2 ADA each side) | 4 ADA to the winner | 4 ADA ([`ea4b684273…dfdb81`](https://preprod.cardanoscan.io/transaction/ea4b68427315000acd72a024774eb2baadbae6ecef25347d35c39ea2a4dfdb81)) | matches |
 | Second bet pair, settled by the keeper | 4 ADA pot to the winner | 4 ADA ([`2c66af5507…27b418`](https://preprod.cardanoscan.io/transaction/2c66af5507c78229dd37a31eca546ca20bf87cb874cd6a0b5cc3d8f19827b418)) | matches |
 
+## Why this works the way it does on Cardano
+
+- A settled answer is a UTxO that holds a unique token and is never spent again. A bet reads it as a reference input, so reading costs nothing, locks nothing and cannot be raced by other readers.
+- Rights are checked in the transaction, not in a stored list. A script that must approve something runs as a withdraw-zero credential in the same transaction. The same mechanism lets a market of someone else's design use our answer: its resolver credential is our authority script ([`spec/authority.md`](spec/authority.md)).
+- The court is the ContractsLibrary DAO. Our dispute transaction mints the DAO's poll itself, with a datum our validator checks field by field, so a challenge cannot open a poll with a different set of options.
+- Money moves with exact outputs. Every payout carries a tag that names the one bet or question it pays, so one output cannot be counted for two payments.
+
+### What we use from ContractsLibrary
+
+| Library part | How we use it | Where |
+|---|---|---|
+| DAO: poll creation (`dao/proposal/mint`) | The dispute transaction mints the court poll and checks its datum, address and thresholds | [`rules.ak`](on-chain/lib/standing_answer/rules.ak), [`court.ts`](off-chain/src/court.ts) |
+| DAO: stake, proposal and vote validators | The court itself. Deployed with our court token and thresholds; reference scripts published | [`scripts.ts`](off-chain/src/scripts.ts), [`deploy.ts`](off-chain/src/deploy.ts) |
+| DAO: `am_i_the_winner` (proposal effects) | Our three effect scripts (YES, NO, VOID) run only when the poll ended with that winner, in the same transaction as the question's settlement | [`effect_rules.ak`](on-chain/lib/standing_answer/effect_rules.ak), [`effect.ak`](on-chain/validators/effect.ak) |
+| DAO: types and helpers (`dao/types`, `dao/utils`) | Read the poll's status and redeemer when a question is settled or expired | [`rules.ak`](on-chain/lib/standing_answer/rules.ak) |
+| DAO builders in `@contracts-library/meshjs` | Stake positions, accept draft, vote, end voting, tally, end proposal, reject draft | [`dao.ts`](off-chain/src/dao.ts), [`court.ts`](off-chain/src/court.ts) |
+| Settings (`settings/utils`, `settingsScript`) | Our own Settings instance holds the terms new questions are asked under (bond, window, fee, effects). A question copies the terms when asked | [`settings.ak`](on-chain/lib/standing_answer/settings.ak), [`settings.ts`](off-chain/src/settings.ts) |
+| Settings for the court | The court's settings launch under a one-time gate, so nobody can change its thresholds after launch | [`launch_gate.ak`](on-chain/validators/launch_gate.ak), [`gate.ak`](on-chain/lib/standing_answer/gate.ak) |
+| Pluggable authorization (`authorization.is_authorized`) | Cancelling a question or an offer needs the owner's signature, or the owner's withdraw-zero credential when the owner is a script | [`rules.ak`](on-chain/lib/standing_answer/rules.ak), [`bet_rules.ak`](on-chain/lib/standing_answer/bet_rules.ak) |
+| Withdraw-zero registration (`withdraw_zero.accept_registration`) | Effect scripts, the authority adapter and the gate register their stake credentials with it | [`effect.ak`](on-chain/validators/effect.ak), [`authority.ak`](on-chain/validators/authority.ak), [`launch_gate.ak`](on-chain/validators/launch_gate.ak) |
+| Library validators inside our tests | Our court tests run the library's real poll and stake validators on the same transaction as ours | [`compose.test.ak`](on-chain/lib/standing_answer/compose.test.ak) |
+| MeshJS Settings builders | Launch, propose, apply and close | [`settings.ts`](off-chain/src/settings.ts), [`deploy.ts`](off-chain/src/deploy.ts) |
+
