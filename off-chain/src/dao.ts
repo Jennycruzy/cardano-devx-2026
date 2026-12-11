@@ -81,6 +81,16 @@ export async function findPositions(ctx: ProtocolContext, keyHash: string): Prom
   });
 }
 
+/** Every stake position of the court, whoever owns it. Outputs without the stake NFT, or with an unreadable datum, are skipped. */
+export async function listPositions(ctx: ProtocolContext): Promise<Position[]> {
+  const utxos = await ctx.fetcher.fetchAddressUTxOs(stakeAddress(ctx));
+  return utxos.flatMap((utxo) => {
+    if (!holdsPolicy(utxo, ctx.scripts.stake.hash)) return [];
+    const datum = tryDecode(utxo, decodeStakeDatum);
+    return datum === undefined ? [] : [{ utxo, datum, stake: stakeOf(ctx, utxo) }];
+  });
+}
+
 /** Every open poll: the outputs at the proposal address that hold a proposal NFT and a readable datum. */
 export async function listPolls(ctx: ProtocolContext): Promise<Poll[]> {
   const utxos = await ctx.fetcher.fetchAddressUTxOs(proposalAddress(ctx));
