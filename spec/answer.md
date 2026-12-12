@@ -124,6 +124,30 @@ unique.
 - The continuation sits at the same full address, has an inline datum and no
   reference script.
 
+### Why one script input per transaction
+
+The answer, bet and protection scripts each refuse a transaction that spends
+two of their own UTxOs (`rules.ak` `load_own`, `bet_rules.ak` `validate_spend`,
+`protection_rules.ak` `validate_spend`). The reason is double satisfaction: a
+payout check looks for an output that pays a given address a given amount, and
+if two inputs of the same script run in one transaction, a single output can
+satisfy both checks, so one of the two beneficiaries is never paid.
+
+The contracts library's guidance is not to assert totals over the whole
+transaction, because that stops other scripts from sharing a transaction with
+yours. This rule is not a total. It counts only the inputs at this script's own
+address, so any number of other scripts (the court's, the library's vesting,
+the other two scripts here) can still run in the same transaction; the tests
+`a_bet_and_a_vault_each_need_their_own_payout` and
+`a_bet_and_a_vault_both_settle_with_their_own_payouts` show a bet and a
+protection vault settled together. Every payout is also tagged with the
+output reference of the UTxO it pays for (the datum of the payout output), so
+an output can never be counted for two different spent UTxOs. The count of
+own inputs is what makes that tag enough: with one input per script the tag
+names the only spent UTxO the output can belong to. Batching several of one
+script's UTxOs in one transaction is refused on purpose; each is settled by its
+own transaction, which anyone can submit.
+
 ### Address rule
 
 Every address stored in a datum (requester, answerer, disputer, fee address,

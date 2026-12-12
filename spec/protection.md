@@ -32,7 +32,8 @@ Redeemer: `Settle` or `Expire`.
 
 Rules that hold for every spend:
 
-- exactly one input of the transaction sits at the script;
+- exactly one input of the transaction sits at the script (the reason is in
+  "Why one script input per transaction" in `answer.md`);
 - the payout carries the vault's own output reference as inline datum, so one
   output can never pay two vaults;
 - the payout holds everything the vault held, to one address, and the address

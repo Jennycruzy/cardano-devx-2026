@@ -132,9 +132,14 @@ leaves the script, it can always be shown.
   registration deposit stays locked; register only the results a market uses.
 - Many bets on one question can add up past its bond. The cap is per bet.
   Front ends should show the total open against the bond.
-- A Take is allowed while the question is Answered. A taker who sees an answer
-  that can no longer be challenged takes a nearly certain win; makers choose
-  `taker_by` for this reason.
+- A Take is allowed only while the question is Open and before its event time,
+  so nobody takes a bet on a result that is already known. The SDK and the app
+  also close every offer ten minutes before the event (`offer` refuses a later
+  `taker_by`), because the answer to a price question is nearly known in the
+  last minutes. That ten-minute lead is enforced when the offer is made, not by
+  the script.
+- A bet script spends one of its own UTxOs per transaction; see "Why one
+  script input per transaction" in `answer.md`.
 - A Matched UTxO created by a plain payment, not by Take, is the creator's own
   money and affects nobody else.
 
