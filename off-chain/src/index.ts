@@ -20,3 +20,4 @@ export * from "./bet.js";
 export * from "./consumers.js";
 export * from "./court-token.js";
 export * from "./record.js";
+export * from "./land.js";

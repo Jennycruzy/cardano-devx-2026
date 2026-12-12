@@ -1,5 +1,6 @@
 import type { BuiltTx } from "@meshsdk/core";
 import type { Provider } from "@off/context";
+import { landInOrder } from "@off/land";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,12 +31,45 @@ export async function signAndSend(built: BuiltTx, provider: Provider, address?: 
   return built.txHash;
 }
 
+/**
+ * Sign transactions built on each other's outputs and send them together, the same signed bytes
+ * again every few seconds, until all are in a block or the chain's latest block passes `by`.
+ * Returns their hashes in order.
+ */
+export async function signAndSendChain(builts: BuiltTx[], provider: Provider, by: number, address?: string): Promise<string[]> {
+  for (const built of builts) await built.sign();
+  let lastTip = 0;
+  await landInOrder(builts, by, {
+    tipTime: async () => {
+      try {
+        lastTip = Math.max(lastTip, Number((await provider.get("blocks/latest")).time) * 1000);
+      } catch {
+        // keep the last block seen
+      }
+      return lastTip;
+    },
+    seen: async (hash) => {
+      try {
+        return (await provider.fetchUTxOs(hash)).length > 0;
+      } catch {
+        return false;
+      }
+    },
+    sleep: async (ms) => { await wait(ms); },
+  });
+  const last = builts.at(-1)!.txHash;
+  // let the wallet's view catch up before the next step is built from it
+  await confirm(provider, last, 60_000, address).catch(() => undefined);
+  return builts.map((b) => b.txHash);
+}
+
 /** A readable message for the errors the builders and the network throw. */
 export function explain(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   if (/insufficient|not enough|balance/i.test(text)) return "Not enough test ADA in this wallet for that. Use Get test ADA.";
   if (/user declined|declined|rejected|cancel/i.test(text) && /sign|user/i.test(text)) return "Signing was cancelled.";
   if (/script evaluation failed|Error evaluated/i.test(text)) return "That step is not allowed yet: its time has not come on chain, or someone else has just done it. Wait a minute and try again.";
+  if (/^not in a block before/i.test(text)) return "The count window shut before the chain took the count. The court closes without a result.";
   if (/a tally needs at least one vote/i.test(text)) return "The votes were already counted. Run the next step again.";
   if (/OutsideValidityIntervalUTxO/.test(text)) return "Your clock and the chain disagree by a few seconds. Try again.";
   if (/ledger refused the transaction/i.test(text) && !/OutsideValidity|BadInputs/.test(text)) return "The chain refused that step, most likely because someone else already did it. Refresh and look again.";

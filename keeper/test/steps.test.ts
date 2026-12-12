@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COURT_WATCH_MS, JUROR_WATCH_MS, MARGIN_MS, courtAlerts, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
+import { CLOSE_LEAD_MS, COURT_WATCH_MS, JUROR_WATCH_MS, MARGIN_MS, courtAlerts, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
 
 const NOW = 2_000_000_000_000;
 const WINDOW = 600_000;
@@ -40,9 +40,15 @@ describe("a question with an open or settled state", () => {
 describe("a disputed question", () => {
   const disputed = (p: PollView | undefined, at = NOW) => question("d", { kind: "disputed", at, poll: p });
 
-  it("ends the voting once the voting stage is over", () => {
+  it("takes up closing the vote shortly before the voting stage is over, to send it the moment it can land", () => {
     expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW - MARGIN_MS }))])).toEqual([{ kind: "end-voting", id: "d", by: NOW - 1_000_000 }]);
-    expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW }))])).toEqual([]);
+    expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW + CLOSE_LEAD_MS, tallyEnd: NOW + 200_000 }))])).toEqual([{ kind: "end-voting", id: "d", by: NOW + 200_000 }]);
+    expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW + CLOSE_LEAD_MS + 1 }))])).toEqual([]);
+  });
+
+  it("wakes in time to take up closing the vote", () => {
+    const p = poll({ status: "Voting", votingEnd: NOW + CLOSE_LEAD_MS + 10_000, tallyEnd: NOW + 300_000 });
+    expect(nextDueIn({ now: NOW, questions: [disputed(p)], bets: [] })).toBe(10_000);
   });
 
   it("counts the votes cast while the tally stage lasts", () => {

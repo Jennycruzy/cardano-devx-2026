@@ -6,7 +6,7 @@ import { keyHashOf } from "@off/questions";
 import { loadDeployment, type Loaded } from "../chain/deployment";
 import { makeProtocol, type Protocol } from "../chain/protocol";
 import { readSnapshot, type Snapshot } from "../chain/snapshot";
-import { explain, signAndSend } from "../chain/tx";
+import { explain, signAndSend, signAndSendChain } from "../chain/tx";
 import { ensureWords, exportText, importWords, loadWords, resetWords } from "../wallet/burner";
 
 // ---------------------------------------------------------------- the chain
@@ -50,8 +50,7 @@ type WalletState = {
   resetBurner: () => Promise<void>;
   refreshBalances: () => Promise<void>;
   /** Build, sign and send. Resolves with the hash; throws a readable Error. */
-  run: (label: string, build: () => Promise<BuiltTx>) => Promise<string>;
-  /** Several transactions in a row, each built after the last was confirmed. */
+  run: (label: string, build: () => Promise<BuiltTx | BuiltTx[]>, by?: number) => Promise<string>;
   note: (label: string, hash: string) => void;
 };
 
@@ -199,13 +198,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [refreshBalances]);
 
   const run = useCallback(
-    async (label: string, build: () => Promise<BuiltTx>) => {
+    async (label: string, build: () => Promise<BuiltTx | BuiltTx[]>, by?: number) => {
       if (!protocol) throw new Error("There is no deployment to send to yet.");
       setBusy(label);
       try {
         const built = await build();
-        const hash = await signAndSend(built, protocol.provider, signer?.address);
-        note(label, hash);
+        let hash: string;
+        if (Array.isArray(built)) {
+          // built on each other's outputs: sent together so they can land in one block before `by`
+          const hashes = await signAndSendChain(built, protocol.provider, by ?? Date.now() + 180_000, signer?.address);
+          hashes.forEach((h) => note(label, h));
+          hash = hashes.at(-1)!;
+        } else {
+          hash = await signAndSend(built, protocol.provider, signer?.address);
+          note(label, hash);
+        }
         // the transaction is on chain: stop saying we wait for the signature while the page catches up
         setBusy(null);
         await Promise.all([refresh(), refreshBalances()]);

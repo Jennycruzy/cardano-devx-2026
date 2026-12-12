@@ -46,6 +46,9 @@ describe.skipIf(!live)("standing answer on a Yaci devnet", () => {
   it.concurrent("a wrong answer is disputed and the court sides with the disputer", async () => {
     await disputeToVerdict(await world(), "no");
   });
+  it.concurrent("the vote is closed and counted in one go, the count sent before the closing is in a block", async () => {
+    await disputeToVerdict(await world(), "no", "normal", true);
+  });
   it.concurrent("the court picks void", async () => {
     await disputeToVerdict(await world(), "void");
   });

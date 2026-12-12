@@ -34,6 +34,7 @@ describe.skipIf(STORE_URL !== "")("on the simulated chain", () => {
   it("an unchallenged answer is paid once its window closes", async () => { await unchallenged(await world()); });
   it("a requester takes back an unanswered question", async () => { await cancelled(await world()); });
   it("the court sides with the disputer", async () => { await disputeToVerdict(await world(), "no"); });
+  it("the vote is closed and counted in one go, the count built on the closing's own output", async () => { await disputeToVerdict(await world(), "no", "normal", true); });
   it("the court confirms the answer", async () => { await disputeToVerdict(await world(), "yes"); });
   it("the court picks void", async () => { await disputeToVerdict(await world(), "void"); });
   it("no votes: the poll ends without a winner and the question expires", async () => { await noVerdict(await world(), "no votes"); });

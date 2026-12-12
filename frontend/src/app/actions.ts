@@ -3,13 +3,14 @@ import { answer, ask, cancelAsk, finaliseUnchallenged, findQuestion, keyHashOf, 
 import { cancelBet, offer, settle, take, timeoutBet, type BetUtxo, type Side } from "@off/bet";
 import { dispute, expire, finaliseByCourt } from "@off/court";
 import {
-  acceptDraft, createStakePosition, endVoting, findCourtSettings, findPoll, findPositions, findVotes, phases,
-  tally, vote, winnerOf, type Poll,
+  acceptDraft, closeAndCount, createStakePosition, endVoting, findCourtSettings, findPoll, findPositions, findVotes, phases,
+  tallyChained, vote, winnerOf, type Poll,
 } from "@off/dao";
 import { decodeCourtSettings } from "@off/dao-data";
 import { CLAIM_DISPUTE, CLAIM_VOTE } from "@off/court-token";
 import type { Question, Verdict } from "@off/data";
 import { OPTION_OF } from "@off/court";
+import { slotCeil } from "@off/context";
 
 import { findSpend } from "../chain/payout";
 import { FAUCET_URL } from "../config";
@@ -22,7 +23,7 @@ import type { Signer } from "./state";
 // One function per button. Each builds with the off-chain package and hands the
 // transaction to `run`, which asks for the signature and waits for the chain.
 
-export type Run = (label: string, build: () => Promise<BuiltTx>) => Promise<string>;
+export type Run = (label: string, build: () => Promise<BuiltTx | BuiltTx[]>, by?: number) => Promise<string>;
 type Env = { p: Protocol; signer: Signer; run: Run };
 
 /**
@@ -153,15 +154,6 @@ export async function challengeAnswer({ p, signer, run }: Env, id: string): Prom
 }
 
 /** The poll once it has reached `kind`, read fresh from chain; undefined if it does not get there soon. */
-async function pollInStage(p: Protocol, pollId: string, kind: Poll["datum"]["status"]["kind"]): Promise<Poll | undefined> {
-  for (let i = 0; i < 30; i++) {
-    const poll = await findPoll(p.ctx, pollId);
-    if (poll?.datum.status.kind === kind) return poll;
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  return undefined;
-}
-
 async function waitForPoll(p: Protocol, pollId: string): Promise<void> {
   for (let i = 0; i < 40; i++) {
     if (await findPoll(p.ctx, pollId)) return;
@@ -200,18 +192,17 @@ export async function runNextStep({ p, signer, run }: Env, q: QuestionUtxo, poll
       return run("Open the vote", () => acceptDraft(p.ctx, signer.payer, need(poll, "The poll is not visible yet.")));
     case "court-endable": {
       const pl = need(poll, "The poll is not visible yet.");
-      const closed = await run("Close the vote", () => endVoting(p.ctx, signer.payer, pl));
-      // votes are waiting: count them in the same go, while the count window is open
-      if ((await findVotes(p.ctx, pl.id)).length === 0) return closed;
-      const next = await pollInStage(p, pl.id, "Tally");
+      const { votingEnd, tallyEnd } = phases(pl.datum);
       const votes = await findVotes(p.ctx, pl.id);
-      if (next === undefined || votes.length === 0) return closed;
-      return run("Count the votes", () => tally(p.ctx, signer.payer, next, votes));
+      if (votes.length === 0 || (await chainClock(p)) >= tallyEnd) return run("Close the vote", async () => endVoting(p.ctx, signer.payer, pl, await chainClock(p)));
+      // close and count in one go: the count is built on the closing's own output and both are sent together, so they
+      // land in the same block. The closing is valid from the end of voting itself, which the chain has already passed.
+      return run("Close the vote and count it", () => closeAndCount(p.ctx, signer.payer, pl, votes, slotCeil(p.ctx.builder, votingEnd)), tallyEnd);
     }
     case "court-tally": {
       const pl = need(poll, "The poll is not visible yet.");
       const votes = await findVotes(p.ctx, pl.id);
-      return run("Count the votes", () => tally(p.ctx, signer.payer, pl, votes));
+      return run("Count the votes", () => tallyChained(p.ctx, signer.payer, pl, votes), phases(pl.datum).tallyEnd);
     }
     case "court-closable": {
       if (poll !== undefined && poll.datum.status.kind === "Tally" && winnerOf(poll.datum) !== null) {

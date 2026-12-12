@@ -9,6 +9,13 @@ export const MARGIN_MS = 5_000;
 /** How often the keeper looks again while a court step is due. */
 export const COURT_WATCH_MS = 3_000;
 
+/**
+ * How long before the end of voting the keeper takes up a court's closing
+ * step. It then watches the chain's latest block and sends the closing and the
+ * counting together the moment a node can take them.
+ */
+export const CLOSE_LEAD_MS = 30_000;
+
 /** How often the keeper looks while a vote is open. */
 export const JUROR_WATCH_MS = 15_000;
 
@@ -68,7 +75,7 @@ function questionStep(q: QuestionView, now: number): Step | undefined {
         if (now < poll.draftEnd - MARGIN_MS) return { kind: "accept-draft", id: q.id, by: poll.draftEnd };
         return t >= poll.draftEnd ? { kind: "expire", id: q.id } : undefined;
       }
-      if (poll.status === "Voting") return t >= poll.votingEnd ? { kind: "end-voting", id: q.id, by: poll.tallyEnd } : undefined;
+      if (poll.status === "Voting") return now >= poll.votingEnd - CLOSE_LEAD_MS ? { kind: "end-voting", id: q.id, by: poll.tallyEnd } : undefined;
       if (poll.pendingVotes > 0 && now < poll.tallyEnd) return { kind: "tally", id: q.id, by: poll.tallyEnd };
       if (t < poll.tallyEnd) return undefined;
       return poll.winner !== null ? { kind: "finalise-by-court", id: q.id } : { kind: "expire", id: q.id };
@@ -117,7 +124,7 @@ export function nextDueIn(snapshot: Snapshot): number | undefined {
       const p = s.poll;
       // the count window is short: while a vote is waiting to be closed or counted, check every few seconds
       // a vote is open: look often, so the juror votes soon after the court opens
-      if (p.status === "Voting" && now < p.votingEnd) due.push(now + JUROR_WATCH_MS - MARGIN_MS);
+      if (p.status === "Voting" && now < p.votingEnd) due.push(now + JUROR_WATCH_MS - MARGIN_MS, p.votingEnd - CLOSE_LEAD_MS - MARGIN_MS);
       if ((p.status === "Voting" && now >= p.votingEnd) || (p.status === "Tally" && p.pendingVotes > 0 && now < p.tallyEnd)) return COURT_WATCH_MS;
       due.push(p.status === "Draft" ? p.draftEnd : p.status === "Voting" ? p.votingEnd : p.tallyEnd);
     }

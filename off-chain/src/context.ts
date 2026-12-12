@@ -161,8 +161,14 @@ export function build(
   parts: PartEntry,
   payer: Payer,
   canSelect?: (utxo: Utxo) => boolean,
+  after?: readonly BuiltTx[],
 ): Promise<BuiltTx> {
-  return ctx.builder.build(useRefs(parts, ctx.refs), { payer, ...(canSelect && { canSelect }) });
+  return ctx.builder.build(useRefs(parts, ctx.refs), {
+    payer,
+    ...(canSelect && { canSelect }),
+    // transactions sent just before this one and not yet in a block: their inputs are not spent again and their outputs can be
+    ...(after !== undefined && after.length > 0 && { after }),
+  });
 }
 
 /** POSIX ms of the latest block: the chain's "now". */
@@ -184,6 +190,12 @@ export async function nowOf(ctx: ProtocolContext): Promise<number> {
 /** The start of the slot that contains `time`, on the builder's network. */
 export function slotStart(builder: TxBuilder, time: number): number {
   return builder.timeAt(builder.slotAt(time));
+}
+
+/** The start of the first slot that begins at or after `time`: a lower bound there is never before `time`. */
+export function slotCeil(builder: TxBuilder, time: number): number {
+  const start = slotStart(builder, time);
+  return start >= time ? start : builder.timeAt(builder.slotAt(time) + 1);
 }
 
 /** Lovelace held by a UTxO. */

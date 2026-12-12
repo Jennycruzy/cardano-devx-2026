@@ -7,6 +7,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
+import { landInOrder } from "../src/land.js";
 import type { Env } from "./env.js";
 
 // The same scenarios against a Yaci DevKit devnet: its Blockfrost-compatible
@@ -183,13 +184,54 @@ export async function devnetEnv(): Promise<Env> {
       });
       return built.txHash;
     },
+    async sendTogether(built, by, step = "") {
+      for (const b of built) await b.sign();
+      try {
+        await landInOrder(built, by, {
+          tipTime: async () => (await tip()).time * 1000,
+          seen: async (h) => {
+            try {
+              return (await provider.fetchUTxOs(h)).length > 0;
+            } catch {
+              return false;
+            }
+          },
+          sleep: async (ms: number) => { await sleep(ms); },
+          log: (line) => console.log(`${step}: ${line}`),
+        }, 1_000);
+      } catch (err) {
+        throw new Error(`${step}: ${describeError(err)}`);
+      }
+      CachedFetcher.wrap(provider).clearVolatile();
+      for (const [i, b] of built.entries()) {
+        const ex = b.exUnits as { mem: bigint | number; steps: bigint | number } | undefined;
+        log.push({ txHash: b.txHash, step: `${step} ${i + 1}`, size: b.tx.length / 2, fee: BigInt(b.fee as bigint | number), mem: BigInt(ex?.mem ?? 0), steps: BigInt(ex?.steps ?? 0) });
+      }
+      return built.map((b) => b.txHash);
+    },
     async waitUntil(time) {
-      const deadline = Date.now() + 180_000;
-      while (Date.now() < deadline) {
-        if ((await tip()).time * 1000 >= time) return;
+      // the wait is as long as the chain needs to get there, and fails only when the chain stops making blocks:
+      // a busy runner makes the devnet slow, never wrong
+      const STALL_MS = 120_000;
+      let last = -1;
+      let movedAt = Date.now();
+      for (;;) {
+        let now: number | undefined;
+        try {
+          now = (await tip()).time * 1000;
+        } catch {
+          // the indexer is busy; look again
+        }
+        if (now !== undefined && now >= time) return;
+        if (now !== undefined && now > last) {
+          last = now;
+          movedAt = Date.now();
+        }
+        if (Date.now() - movedAt > STALL_MS) {
+          throw new Error(`the devnet made no block for ${STALL_MS / 1000} s while waiting for ${new Date(time).toISOString()} (last block ${new Date(last).toISOString()})`);
+        }
         await sleep(500);
       }
-      throw new Error(`the devnet did not reach ${time} in time`);
     },
     log,
   };

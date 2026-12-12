@@ -17,6 +17,12 @@ export function simEnv(): Env & { sim: SimChain } {
       return wallet;
     },
     send: (built, step) => sim.send(built, step),
+    async sendTogether(built, _by, step = "") {
+      // one after another, each checked against its own validity interval
+      const hashes: string[] = [];
+      for (const [i, b] of built.entries()) hashes.push(await sim.send(b, `${step} ${i + 1}`));
+      return hashes;
+    },
     async waitUntil(time) {
       sim.advanceTo(time);
       void chainNow;

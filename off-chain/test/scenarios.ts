@@ -8,10 +8,11 @@ import {
 import { endProposalParts } from "@contracts-library/meshjs";
 import { expect } from "vitest";
 
-import { chainNow, lovelaceOf, quantityOf, slotStart } from "../src/context.js";
+import { chainNow, lovelaceOf, quantityOf, slotCeil, slotStart } from "../src/context.js";
 import { dispute, expire, finaliseByCourt, OPTION_OF, overdueAfter } from "../src/court.js";
 import {
   acceptDraft,
+  closeAndCount,
   createStakePositions,
   endVoting,
   findPoll,
@@ -324,7 +325,7 @@ async function openDispute(w: World, size: Size, positions: bigint[], asked?: st
 }
 
 /** A dispute taken as far as a tallied poll: voted, ended, counted, waiting for its tally stage to close. */
-export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = "normal", asked?: string) {
+export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = "normal", asked?: string, together = false) {
   const ctx = ctxOf(w);
   const { actors, env } = w;
   const { id, pollId, held, disputeTx } = await openDispute(w, size, [100n, 200n], asked);
@@ -338,12 +339,26 @@ export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = 
   const { built: voteTx } = await vote(ctx, actors.judge, poll, voter, OPTION_OF[chosen]);
   await env.send(voteTx, "vote");
 
-  await env.waitUntil(phases(poll.datum).votingEnd);
+  const { votingEnd, tallyEnd } = phases(poll.datum);
+  await env.waitUntil(votingEnd);
+  if (together) {
+    // closed from the end of voting itself, counted on the closing's own output before the chain has it, sent together
+    const txs = await closeAndCount(ctx, actors.keeper, await pollOf(w, pollId), await findVotes(ctx, pollId), slotCeil(env.builder, votingEnd));
+    expect(txs).toHaveLength(2);
+    const lower = Number((txs[0]!.validity as { invalidBefore?: number | bigint } | undefined)?.invalidBefore);
+    expect(env.builder.timeAt(lower)).toBeGreaterThanOrEqual(votingEnd);
+    expect(env.builder.timeAt(lower) - votingEnd).toBeLessThan(1_000);
+    await env.sendTogether(txs, tallyEnd, "close-and-count");
+    poll = await pollOf(w, pollId);
+    expect(poll.datum.status.kind).toBe("Tally");
+    expect(await findVotes(ctx, pollId)).toHaveLength(0);
+    return { id, pollId, disputeTx, tallyEnd };
+  }
   await env.send(await endVoting(ctx, actors.keeper, await pollOf(w, pollId)), "end-voting");
 
   poll = await pollOf(w, pollId);
   await env.send(await tally(ctx, actors.keeper, poll, await findVotes(ctx, pollId)), "tally");
-  return { id, pollId, disputeTx, tallyEnd: phases(poll.datum).tallyEnd };
+  return { id, pollId, disputeTx, tallyEnd };
 }
 
 /**
@@ -353,10 +368,10 @@ export async function courtUntilTallied(w: World, chosen: Verdict, size: Size = 
  * EndVotingStage, TallyVotes, then EndProposal + the effect +
  * FinaliseByCourt in one transaction.
  */
-export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "normal") {
+export async function disputeToVerdict(w: World, chosen: Verdict, size: Size = "normal", together = false) {
   const ctx = ctxOf(w);
   const { actors, env } = w;
-  const { id, pollId, disputeTx, tallyEnd } = await courtUntilTallied(w, chosen, size);
+  const { id, pollId, disputeTx, tallyEnd } = await courtUntilTallied(w, chosen, size, undefined, together);
 
   await env.waitUntil(tallyEnd);
   const { built: finaliseTx, verdict } = await finaliseByCourt(ctx, actors.keeper, id);

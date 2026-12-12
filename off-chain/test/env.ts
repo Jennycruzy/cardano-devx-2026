@@ -13,6 +13,11 @@ export interface Env {
   newWallet(...lovelace: bigint[]): Promise<MeshWallet>;
   /** Sign, submit and wait until the transaction is on chain. */
   send(built: BuiltTx, step?: string): Promise<string>;
+  /**
+   * Send transactions built on each other's outputs together, the same signed bytes again until
+   * all are in a block; fails when the chain passes `by` first.
+   */
+  sendTogether(built: BuiltTx[], by: number, step?: string): Promise<string[]>;
   /** Wait until the chain's time reaches `time` (POSIX ms). */
   waitUntil(time: number): Promise<void>;
   /** Every transaction sent so far, with its size and execution units. */

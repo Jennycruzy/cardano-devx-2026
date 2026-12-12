@@ -22,6 +22,9 @@ import {
 } from "@meshsdk/core";
 
 import { build, chainNow, type Payer, type ProtocolContext, quantityOf } from "./context.js";
+
+/** The most votes one count transaction takes; more are counted in further transactions chained behind it. */
+export const VOTES_PER_TALLY = 6;
 import { decodeProposalDatum, decodeStakeDatum, decodeVoteDatum } from "./dao-data.js";
 import { keyHashOf, payerAddress } from "./questions.js";
 
@@ -282,6 +285,7 @@ export async function endVoting(
   payer: Payer,
   poll: Poll,
   now?: number,
+  after?: readonly BuiltTx[],
 ): Promise<BuiltTx> {
   const validFrom = now ?? (await chainNow(ctx.fetcher));
   return build(
@@ -291,33 +295,46 @@ export async function endVoting(
       proposalUtxo: poll.utxo,
       datum: poll.datum,
       validFrom,
-      continuationDatum: {
-        ...poll.datum,
-        status: { kind: "Tally", votes: poll.datum.results.map(() => 0n) },
-      },
+      continuationDatum: closedDatum(poll.datum),
     }),
     payer,
+    undefined,
+    after,
   );
+}
+
+/** The poll's datum once its vote is closed: in its tally stage with nothing counted. */
+const closedDatum = (datum: ProposalDatum): ProposalDatum => ({
+  ...datum,
+  status: { kind: "Tally", votes: datum.results.map(() => 0n) },
+});
+
+/** The poll's datum once `votes` are counted. */
+function countedDatum(datum: ProposalDatum, votes: VoteUtxo[]): ProposalDatum {
+  if (datum.status.kind !== "Tally") throw new Error("the poll is not in its tally stage");
+  const counted = [...datum.status.votes];
+  for (const v of votes) {
+    const slot = v.datum.votedOption;
+    counted[slot] = (counted[slot] ?? 0n) + v.datum.stake;
+  }
+  return { ...datum, status: { kind: "Tally", votes: counted } };
 }
 
 /**
  * Count votes. A tally transaction handles one poll and at least one vote;
  * each vote's lovelace goes back to its owner. A vote that is not tallied
- * before the poll's tally stage ends never counts.
+ * before the poll's tally stage ends never counts. With `after`, the poll's
+ * output may be one those transactions make before the chain has them.
  */
 export async function tally(
   ctx: ProtocolContext,
   payer: Payer,
   poll: Poll,
   votes: VoteUtxo[],
+  after?: readonly BuiltTx[],
 ): Promise<BuiltTx> {
   if (poll.datum.status.kind !== "Tally") throw new Error("the poll is not in its tally stage");
   if (votes.length === 0) throw new Error("a tally needs at least one vote");
-  const counted = [...poll.datum.status.votes];
-  for (const v of votes) {
-    const slot = v.datum.votedOption;
-    counted[slot] = (counted[slot] ?? 0n) + v.datum.stake;
-  }
   return build(
     ctx,
     tallyParts({
@@ -325,7 +342,7 @@ export async function tally(
       proposalUtxo: poll.utxo,
       settingsUtxo: await findCourtSettings(ctx),
       datum: poll.datum,
-      continuationDatum: { ...poll.datum, status: { kind: "Tally", votes: counted } },
+      continuationDatum: countedDatum(poll.datum, votes),
       voteScript: ctx.scripts.vote,
       votes: votes.map((v) => {
         if (v.datum.stakeOwner.kind !== "key") throw new Error("vote owner is not a key");
@@ -336,7 +353,65 @@ export async function tally(
       }),
     }),
     payer,
+    undefined,
+    after,
   );
+}
+
+/**
+ * The poll as `built` leaves it, before the chain has seen `built`: its
+ * output at the proposal address holding the poll's token, with `datum`.
+ */
+export function pollAfter(ctx: ProtocolContext, poll: Poll, built: BuiltTx, datum: ProposalDatum): Poll {
+  const unit = ctx.scripts.proposal.hash + poll.id;
+  const out = built.outputs.find((o) => o.address === proposalAddress(ctx) && toMeshUtxo(o).output.amount.some((a) => a.unit === unit));
+  if (out === undefined) throw new Error("the transaction leaves no poll output");
+  return { id: poll.id, datum, utxo: toMeshUtxo(out) };
+}
+
+/**
+ * Count `votes` in as few transactions as the size limit allows, each built
+ * on the poll output the one before it makes, so all of them can be sent at
+ * once and land in one block. `after` names transactions they stand on that
+ * the chain may not have yet (the one that closed the vote).
+ */
+export async function tallyChained(
+  ctx: ProtocolContext,
+  payer: Payer,
+  poll: Poll,
+  votes: VoteUtxo[],
+  after: readonly BuiltTx[] = [],
+  perTx = VOTES_PER_TALLY,
+): Promise<BuiltTx[]> {
+  if (votes.length === 0) throw new Error("a tally needs at least one vote");
+  const built: BuiltTx[] = [];
+  let current = poll;
+  for (let i = 0; i < votes.length; i += perTx) {
+    const chunk = votes.slice(i, i + perTx);
+    const tx = await tally(ctx, payer, current, chunk, [...after, ...built]);
+    built.push(tx);
+    current = pollAfter(ctx, current, tx, countedDatum(current.datum, chunk));
+  }
+  return built;
+}
+
+/**
+ * Close the vote and count every vote in one go: the closing transaction
+ * (valid from `validFrom`, which must not be before the end of voting) and
+ * the counting ones chained on its output. Sent together they can all land in
+ * the first block that takes the closing one.
+ */
+export async function closeAndCount(
+  ctx: ProtocolContext,
+  payer: Payer,
+  poll: Poll,
+  votes: VoteUtxo[],
+  validFrom: number,
+): Promise<BuiltTx[]> {
+  const closed = await endVoting(ctx, payer, poll, validFrom);
+  if (votes.length === 0) return [closed];
+  const tallies = await tallyChained(ctx, payer, pollAfter(ctx, poll, closed, closedDatum(poll.datum)), votes, [closed]);
+  return [closed, ...tallies];
 }
 
 export { keyHashOf, payerAddress };

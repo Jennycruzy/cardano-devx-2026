@@ -1,9 +1,11 @@
 // The keeper: finds what is ready for a permissionless step and takes it.
 
 import { findBets, settle, settleByOf, timeoutBet, type BetUtxo } from "../../off-chain/src/bet.ts";
-import { chainNow, nowOf } from "../../off-chain/src/context.ts";
+import { chainNow, nowOf, slotCeil } from "../../off-chain/src/context.ts";
 import { expire, finaliseByCourt } from "../../off-chain/src/court.ts";
-import { acceptDraft, endVoting, findPoll, findVotes, listPolls, phases, tally, winnerOf, type Poll } from "../../off-chain/src/dao.ts";
+import { acceptDraft, closeAndCount, endVoting, findPoll, findVotes, listPolls, phases, tallyChained, winnerOf, type Poll } from "../../off-chain/src/dao.ts";
+import { waitForTx } from "../../off-chain/src/node.ts";
+import { closeThenCount, countNow, forgivingDeps, type CourtDeps } from "./court.ts";
 import { finaliseUnchallenged, listQuestions, type QuestionUtxo } from "../../off-chain/src/questions.ts";
 import { errorText, isTransient, retryUntil } from "./loop.ts";
 import type { Runtime } from "./runtime.ts";
@@ -61,6 +63,91 @@ export async function snapshotOf(rt: Runtime): Promise<{ snapshot: Snapshot; que
 /** Run one step. Throws what the builder or the chain refuses. */
 class GoneError extends Error {}
 
+/** The question's poll, when the question is still disputed and its poll is in `stage`. */
+async function disputedPoll(rt: Runtime, id: string, stage: "Draft" | "Voting" | "Tally"): Promise<Poll> {
+  const q = (await listQuestions(rt.ctx)).find((x) => x.id === id);
+  if (q === undefined || q.datum.state.kind !== "disputed") throw new GoneError("the question is no longer disputed");
+  const poll = await findPoll(rt.ctx, q.datum.state.proposalId);
+  if (poll === undefined) throw new GoneError("the poll is gone");
+  // someone else may have taken this step already; then there is nothing left to try
+  if (poll.datum.status.kind !== stage) throw new GoneError(`the poll is already in ${poll.datum.status.kind}`);
+  return poll;
+}
+
+/** The chain reads the court steps watch, through the keeper's own connection. */
+export function courtDeps(rt: Runtime, log: (line: string) => void): CourtDeps {
+  const slot = rt.ctx.builder.slotAt(Date.now());
+  const slotMs = rt.ctx.builder.timeAt(slot + 1) - rt.ctx.builder.timeAt(slot);
+  return forgivingDeps(
+    {
+      tipTime: () => chainNow(rt.ctx.fetcher),
+      seen: async (hash) => (await rt.provider.fetchUTxOs(hash)).length > 0,
+    },
+    slotMs,
+    log,
+  );
+}
+
+/** Let the API's view of the keeper's wallet catch up, so its next transaction is not built from spent outputs. */
+const settled = (rt: Runtime, hash: string) => waitForTx(rt.provider, hash, rt.wallets.keeper.address, 60_000).catch(() => undefined);
+
+const iso = (ms: number) => new Date(ms).toISOString().slice(11, 19);
+
+/**
+ * Close a court's vote and count it, or count what is left. Closing waits for
+ * the first moment a node can take it, then the closing and every count are
+ * sent together, built on each other's outputs, and sent again until all are
+ * in a block or the count window shuts.
+ */
+async function courtCount(rt: Runtime, kind: "end-voting" | "tally", id: string, by: number, log: (line: string) => void): Promise<string> {
+  const { ctx } = rt;
+  const who = rt.wallets.keeper;
+  const deps = courtDeps(rt, (l) => log(`${kind} ${id}: ${l}`));
+  const sentLines = (what: string[], landed: { txHash: string; seenBy: number }[]) => {
+    landed.forEach((l, i) => log(`tx ${who.name} ${what[i]} ${id} ${l.txHash}`));
+  };
+  if (kind === "tally") {
+    // the pieces before anything is sent may be retried; once sent, the same bytes are only sent again
+    const { poll, txs } = await retryUntil(
+      async () => {
+        const poll = await disputedPoll(rt, id, "Tally");
+        const votes = await findVotes(ctx, poll.id);
+        if (votes.length === 0) throw new GoneError("every vote is counted");
+        return { poll, txs: await tallyChained(ctx, who.wallet, poll, votes) };
+      },
+      by,
+      { now: () => nowOf(ctx), log: (l) => log(`tally ${id}: ${l}`), fatal: (e) => e instanceof GoneError },
+    );
+    const landed = await countNow(phases(poll.datum).tallyEnd, txs, deps);
+    sentLines(txs.map(() => "tally"), landed);
+    await settled(rt, landed.at(-1)!.txHash);
+    return landed.at(-1)!.txHash;
+  }
+  const poll = await disputedPoll(rt, id, "Voting");
+  const { votingEnd, tallyEnd } = phases(poll.datum);
+  const from = slotCeil(ctx.builder, votingEnd);
+  if ((await chainNow(ctx.fetcher)) >= tallyEnd) {
+    // too late to count: closing still lets the question be closed without a result
+    return rt.send(who, `end-voting ${id}`, await endVoting(ctx, who.wallet, poll, await chainNow(ctx.fetcher)));
+  }
+  log(`court ${id}: voting ends ${iso(votingEnd)}, counting ends ${iso(tallyEnd)}; closing from ${iso(from)}`);
+  const { landed, votes, tipAtSend } = await closeThenCount(
+    from,
+    tallyEnd,
+    async () => {
+      // read again: a visitor may have closed it while the keeper waited
+      const now = await disputedPoll(rt, id, "Voting");
+      const votes = await findVotes(ctx, now.id);
+      return { txs: await closeAndCount(ctx, who.wallet, now, votes, from), votes: votes.length };
+    },
+    deps,
+  );
+  log(`court ${id}: closed and counted ${votes} vote(s); sent when the latest block was ${iso(tipAtSend)}, in a block by ${iso(landed.at(-1)!.seenBy)}`);
+  sentLines(["end-voting", ...landed.slice(1).map(() => "tally")], landed);
+  await settled(rt, landed.at(-1)!.txHash);
+  return landed.at(-1)!.txHash;
+}
+
 export async function execute(rt: Runtime, step: Step, log?: (line: string) => void): Promise<string> {
   const { ctx, market } = rt;
   const who = rt.wallets.keeper;
@@ -72,31 +159,17 @@ export async function execute(rt: Runtime, step: Step, log?: (line: string) => v
       return rt.send(who, `finalise-by-court ${step.id}`, (await finaliseByCourt(ctx, payer, step.id)).built);
     case "expire":
       return rt.send(who, `expire ${step.id}`, await expire(ctx, payer, step.id));
-    case "accept-draft":
-    case "end-voting":
-    case "tally": {
-      // these have to land inside a short window, so a refused try is repeated every few seconds until the window closes
+    case "accept-draft": {
+      // this has to land inside a short window, so a refused try is repeated every few seconds until the window closes
       const attempt = async () => {
-        const q = (await listQuestions(ctx)).find((x) => x.id === step.id);
-        if (q === undefined || q.datum.state.kind !== "disputed") throw new GoneError("the question is no longer disputed");
-        const poll = await findPoll(ctx, q.datum.state.proposalId);
-        if (poll === undefined) throw new GoneError("the poll is gone");
-        // someone else may have taken this step already; then there is nothing left to try
-        const stage = poll.datum.status.kind;
-        const wanted = step.kind === "accept-draft" ? "Draft" : step.kind === "end-voting" ? "Voting" : "Tally";
-        if (stage !== wanted) throw new GoneError(`the poll is already in ${stage}`);
-        // a node checks a transaction against the slot after its latest block, not against this machine's clock,
-        // so the lower bound is the latest block's time: a bound from the clock is usually still in the node's future
-        const tip = await chainNow(ctx.fetcher);
-        if (step.kind === "end-voting" && tip < phases(poll.datum).votingEnd) throw new Error("no block after the end of voting yet");
-        const built =
-          step.kind === "accept-draft" ? await acceptDraft(ctx, payer, poll)
-          : step.kind === "end-voting" ? await endVoting(ctx, payer, poll, tip)
-          : await tally(ctx, payer, poll, await findVotes(ctx, poll.id));
-        return rt.send(who, `${step.kind} ${step.id}`, built);
+        const poll = await disputedPoll(rt, step.id, "Draft");
+        return rt.send(who, `accept-draft ${step.id}`, await acceptDraft(ctx, payer, poll));
       };
-      return retryUntil(attempt, step.by, { now: () => nowOf(ctx), log: (l) => log?.(`${step.kind} ${step.id}: ${l}`), fatal: (e) => e instanceof GoneError });
+      return retryUntil(attempt, step.by, { now: () => nowOf(ctx), log: (l) => log?.(`accept-draft ${step.id}: ${l}`), fatal: (e) => e instanceof GoneError });
     }
+    case "end-voting":
+    case "tally":
+      return courtCount(rt, step.kind, step.id, step.by, log ?? (() => undefined));
     case "settle":
     case "timeout": {
       const bet = (await findBets(ctx, market)).find((b) => betKey(b) === step.key);
