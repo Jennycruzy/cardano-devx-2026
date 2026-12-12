@@ -38,7 +38,7 @@ export default function How() {
 
       <div className="panel">
         <h2>Why this exists</h2>
-        <p>A betting market on Cardano lost money to a faked result in August 2026, which DefiLlama classes as oracle manipulation (<a href={DEFILLAMA_HACKS} target="_blank" rel="noreferrer">list of hacks</a>). We do not claim to know how that attack worked. We built the part that was missing from the picture: a result that anyone can challenge, with a cost to the person who fakes it.</p>
+        <p>A betting market on Cardano lost money in August 2026, in an incident DefiLlama classes as oracle manipulation, with the cause not disclosed (<a href={DEFILLAMA_HACKS} target="_blank" rel="noreferrer">list of hacks</a>). We do not claim to know how it happened. We built the part that was missing from the picture: a result that anyone can challenge, with a cost to the person who posts a wrong one.</p>
       </div>
 
       <div className="panel">

@@ -4,7 +4,7 @@ import { DEFILLAMA_HACKS, REPO_URL } from "../config";
 import { ada } from "../lib/format";
 import { APP_NAME, Logo } from "../components/ui";
 
-const PROOF = "Cardano's betting market lost money to a faked result in August 2026 (DefiLlama: oracle manipulation). Here a faked result gets challenged, and the faker loses their bond.";
+const PROOF = "A Cardano betting market lost money in August 2026 in an incident DefiLlama classes as oracle manipulation; the cause was not disclosed. Here a wrong result gets challenged, and the one who posted it loses their bond.";
 
 function Counts() {
   const { loaded, snapshot, error, loading } = useChain();
