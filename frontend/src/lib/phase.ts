@@ -1,6 +1,6 @@
 import type { AnswerDatum } from "@off/data";
 import type { Poll } from "@off/dao";
-import { phases } from "@off/dao";
+import { phases, winnerOf } from "@off/dao";
 
 // Where a question is in its life, and which buttons that allows. Pure: the
 // page passes in the clock and what it read from chain.
@@ -73,6 +73,8 @@ export type ActionContext = {
   /** the wallet holds court stake positions: one to challenge, one to vote */
   positions: number;
   voted: boolean;
+  /** votes cast on the poll that nobody has counted yet */
+  uncounted?: number;
   now: number;
   /** bets can be taken from here: the question can no longer be taken back */
   cancelBy: number;
@@ -80,18 +82,19 @@ export type ActionContext = {
 };
 
 /** The label of the "run next step" button for a phase, or null when there is nothing to run. */
-export function nextStepLabel(phase: Phase, poll: Poll | undefined): string | null {
+export function nextStepLabel(phase: Phase, poll: Poll | undefined, uncounted = 0): string | null {
   switch (phase) {
     case "closable":
       return "Pay out the unchallenged answer";
     case "court-draft":
       return "Open the vote";
     case "court-endable":
-      return "Close the vote";
+      return uncounted > 0 ? "Close the vote and count it" : "Close the vote";
     case "court-tally":
-      return "Count the votes";
+      return "Count the votes now";
     case "court-closable":
-      return poll === undefined || poll.datum.status.kind !== "Tally" ? "Close the court" : "Settle by the court's result";
+      // "settle" only when the count has produced a winner; votes left uncounted at this point never count
+      return poll !== undefined && winnerOf(poll.datum) !== null ? "Settle by the court's result" : "Close the court";
     default:
       return null;
   }
@@ -135,7 +138,7 @@ export function actionsFor(c: ActionContext, poll?: Poll): ActionView[] {
       why: noWallet ?? need(!c.voted, "Your vote is in."),
     });
   }
-  const label = nextStepLabel(c.phase, poll);
+  const label = nextStepLabel(c.phase, poll, c.uncounted ?? 0);
   if (label !== null) out.push({ id: "next", label, enabled: c.signer, why: noWallet });
   const unanswered = c.phase === "waiting" || c.phase === "lapsed" || c.phase === "answerable";
   if (unanswered && c.isRequester) {
@@ -158,7 +161,7 @@ export const PHASE_LABEL: Record<Phase, string> = {
   closable: "Ready to pay out",
   "court-draft": "Court is reading it",
   "court-voting": "Court is voting",
-  "court-endable": "Vote is over",
+  "court-endable": "Votes are in; counting next",
   "court-tally": "Counting votes",
   "court-closable": "Court is ready to settle",
   final: "Settled",

@@ -15,6 +15,8 @@ import { findExactPayout, type Payout } from "../chain/payout";
 import { questionUnit } from "@off/questions";
 import { deadlineOf, phaseOf } from "../lib/phase";
 import { isRealSource } from "../lib/testRuns";
+import { healthLine, readKeeperHealth, type KeeperHealth } from "../chain/health";
+import { BLOCKFROST_KEY, KOIOS_URL } from "../config";
 
 export default function Replay() {
   return (
@@ -74,9 +76,35 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
           <Run q={q} others={fakes} pick={setPicked} snapshot={snapshot} protocol={protocol} now={now} />
         )}
       </div>
+      <KeeperLine protocol={protocol} now={now} />
       {q && <QuestionActions q={q} poll={pollOf(snapshot, q)} snapshot={snapshot} protocol={protocol} now={now} />}
       <Past past={past} protocol={protocol} />
     </div>
+  );
+}
+
+/** When the keeper, which takes the closing steps, last put a transaction on chain. */
+function KeeperLine({ protocol, now }: { protocol: Protocol; now: number }) {
+  const address = protocol.deployment.keeper?.address;
+  const [h, setH] = useState<KeeperHealth | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!address || BLOCKFROST_KEY) return;
+    const read = async () => {
+      const tip = await protocol.provider.get("blocks/latest");
+      const r = await readKeeperHealth(KOIOS_URL, address, Number(tip.height));
+      if (live) setH(r);
+    };
+    read().catch(() => undefined);
+    const id = setInterval(() => read().catch(() => undefined), 30_000);
+    return () => { live = false; clearInterval(id); };
+  }, [protocol, address]);
+  if (!h) return null;
+  const line = healthLine(h, now);
+  return (
+    <p className="small muted" style={{ margin: "0 4px" }}>
+      <Chip kind={line.ok ? "live" : "warn"}>{line.ok ? "Keeper up" : "Keeper quiet"}</Chip> {line.text} {h.hash && <TxLink hash={h.hash} />}
+    </p>
   );
 }
 

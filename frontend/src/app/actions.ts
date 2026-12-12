@@ -26,9 +26,10 @@ export type Run = (label: string, build: () => Promise<BuiltTx>) => Promise<stri
 type Env = { p: Protocol; signer: Signer; run: Run };
 
 /**
- * The chain's own time, from its latest block. The builders default to the later of this and the
- * local clock; a local clock that runs ahead makes a transaction valid only from a slot the node
- * has not reached, and it is refused. The block time can only be behind, which is always safe.
+ * The chain's own time, from its latest block. Every step the page builds starts from this, never
+ * from the local clock: a node checks a transaction against the slot after its tip, so a local
+ * clock that runs ahead makes the transaction valid only from a slot the node has not reached,
+ * and it is refused. The block time can only be behind, which is always safe.
  */
 const chainClock = async (p: Protocol) => Number((await p.provider.get("blocks/latest")).time) * 1000;
 
@@ -151,6 +152,16 @@ export async function challengeAnswer({ p, signer, run }: Env, id: string): Prom
   await run("Open the vote", () => acceptDraft(p.ctx, signer.payer, poll));
 }
 
+/** The poll once it has reached `kind`, read fresh from chain; undefined if it does not get there soon. */
+async function pollInStage(p: Protocol, pollId: string, kind: Poll["datum"]["status"]["kind"]): Promise<Poll | undefined> {
+  for (let i = 0; i < 30; i++) {
+    const poll = await findPoll(p.ctx, pollId);
+    if (poll?.datum.status.kind === kind) return poll;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return undefined;
+}
+
 async function waitForPoll(p: Protocol, pollId: string): Promise<void> {
   for (let i = 0; i < 40; i++) {
     if (await findPoll(p.ctx, pollId)) return;
@@ -180,15 +191,23 @@ export async function hasVoted(p: Protocol, poll: Poll, keyHash: string): Promis
 
 /** Run whatever step is due next on a question. Anyone can. */
 export async function runNextStep({ p, signer, run }: Env, q: QuestionUtxo, poll: Poll | undefined): Promise<string> {
-  const phase = phaseOf(q.datum, poll, Date.now());
+  const phase = phaseOf(q.datum, poll, await chainClock(p));
   const id = q.id;
   switch (phase) {
     case "closable":
       return run("Pay out answer", () => finaliseUnchallenged(p.ctx, signer.payer, id));
     case "court-draft":
       return run("Open the vote", () => acceptDraft(p.ctx, signer.payer, need(poll, "The poll is not visible yet.")));
-    case "court-endable":
-      return run("Close the vote", () => endVoting(p.ctx, signer.payer, need(poll, "The poll is not visible yet.")));
+    case "court-endable": {
+      const pl = need(poll, "The poll is not visible yet.");
+      const closed = await run("Close the vote", () => endVoting(p.ctx, signer.payer, pl));
+      // votes are waiting: count them in the same go, while the count window is open
+      if ((await findVotes(p.ctx, pl.id)).length === 0) return closed;
+      const next = await pollInStage(p, pl.id, "Tally");
+      const votes = await findVotes(p.ctx, pl.id);
+      if (next === undefined || votes.length === 0) return closed;
+      return run("Count the votes", () => tally(p.ctx, signer.payer, next, votes));
+    }
     case "court-tally": {
       const pl = need(poll, "The poll is not visible yet.");
       const votes = await findVotes(p.ctx, pl.id);

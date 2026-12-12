@@ -8,6 +8,8 @@ export type Extras = {
   bet?: { feeBps: number; feeAddress: string };
   /** The labelled demo bot, whose wrong answers the replay page offers to challenge. */
   demo?: { botAddress: string };
+  /** The keeper wallet, which takes the closing steps; the replay page shows when it last acted. */
+  keeper?: { address: string };
 };
 
 export type Deployment = { record: DeploymentRecord } & Extras;
@@ -18,6 +20,7 @@ export function parseDeployment(text: string): Deployment {
   const raw = JSON.parse(text) as Record<string, any>;
   const bet = raw.bet;
   const demo = raw.demo;
+  const keeper = raw.keeper;
   return {
     record,
     bet:
@@ -25,6 +28,7 @@ export function parseDeployment(text: string): Deployment {
         ? { feeBps: bet.feeBps, feeAddress: bet.feeAddress }
         : undefined,
     demo: demo && typeof demo.botAddress === "string" ? { botAddress: demo.botAddress } : undefined,
+    keeper: keeper && typeof keeper.address === "string" ? { address: keeper.address } : undefined,
   };
 }
 

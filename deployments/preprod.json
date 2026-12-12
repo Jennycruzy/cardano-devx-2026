@@ -125,6 +125,9 @@
     "feeBps": 100,
     "feeAddress": "addr_test1qrgg0ywdercyuqspvhq3npv66pxfjdxyff364fng40hqkw0vwpxvfxz9c4ydj7s309ehctq2zp8tm4cmhru4p2dtyaqqpyjsmx"
   },
+  "keeper": {
+    "address": "addr_test1qrgg0ywdercyuqspvhq3npv66pxfjdxyff364fng40hqkw0vwpxvfxz9c4ydj7s309ehctq2zp8tm4cmhru4p2dtyaqqpyjsmx"
+  },
   "demo": {
     "botAddress": "addr_test1qrhth3u7kvgjvgyq9c4s7s32qmhgnekumhsx0nckm97xd7qynxkdfkag7f4j7gjxf0sudm0de09x9q0edu8ys3ss55wsdfkcqh"
   },

@@ -14,7 +14,7 @@ import type { AssetTx } from "../chain/provider";
 import { tokenUrl } from "../config";
 import { courtDecisionTx } from "../chain/court";
 import { ada, short, utc } from "../lib/format";
-import { deadlineOf, PHASE_LABEL, phaseOf } from "../lib/phase";
+import { deadlineOf, PHASE_LABEL, phaseOf, type Phase } from "../lib/phase";
 import { timelineOf } from "../lib/timeline";
 
 export default function QuestionPage() {
@@ -108,7 +108,7 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
                   <span className="dot" />
                   <b>{s.title}{s.key === "answered" && (state.kind === "answered" || state.kind === "disputed") ? `: ${state.answer.toUpperCase()}` : ""}</b>
                   {s.detail && <span className="small muted">{s.detail}</span>}
-                  {s.key === "court" && poll && <CourtLine poll={poll} protocol={protocol} />}
+                  {s.key === "court" && poll && <CourtLine poll={poll} protocol={protocol} phase={phase} />}
                   {hash && s.status !== "todo" && s.status !== "skip" && <div className="small">Transaction <TxLink hash={hash} /></div>}
                   {s.key === "final" && state.kind === "final" && <div className="small muted">{howText(state.how)}</div>}
                 </li>
@@ -130,7 +130,16 @@ const howText = (how: string) =>
   : how === "expired" ? "The court gave no result, so the question is void and both bonds went to the sink."
   : "Taken back by the asker.";
 
-function CourtLine({ poll, protocol }: { poll: Poll; protocol: Protocol }) {
+/** One sentence on where the court is, agreeing with the page's header. */
+const courtText = (status: string, phase: Phase) =>
+  phase === "court-endable" ? "Votes are in; the vote is closed and counted next."
+  : phase === "court-tally" ? "The vote is closed. Votes are being counted."
+  : phase === "court-closable" ? "The count window has ended."
+  : status === "Draft" ? "Court is reading the challenge."
+  : status === "Voting" ? "Court is taking votes."
+  : "Court is counting.";
+
+function CourtLine({ poll, protocol, phase }: { poll: Poll; protocol: Protocol; phase: Phase }) {
   const [counts, setCounts] = useState<bigint[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -146,7 +155,7 @@ function CourtLine({ poll, protocol }: { poll: Poll; protocol: Protocol }) {
   const shown = tallied && tallied.some((x) => x > 0n) ? tallied : counts;
   return (
     <div className="small">
-      <span className="muted">Court is {s.kind === "Draft" ? "reading the challenge" : s.kind === "Voting" ? "taking votes" : "counting"}. </span>
+      <span className="muted">{courtText(s.kind, phase)} </span>
       {shown && <span>Votes (stake): YES {shown[0]?.toString()}, NO {shown[1]?.toString()}, VOID {shown[2]?.toString()}</span>}
     </div>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnswerDatum } from "@off/data";
 import type { Poll } from "@off/dao";
-import { actionsFor, type ActionContext, deadlineOf, phaseOf } from "./phase";
+import { actionsFor, type ActionContext, deadlineOf, nextStepLabel, PHASE_LABEL, phaseOf } from "./phase";
 
 const T0 = 1_800_000_000_000;
 const terms = { answerWindow: 600_000, bond: 5_000_000n, maxCourt: 700_000 };
@@ -10,7 +10,7 @@ const datum = (state: unknown) => ({ question, terms, state }) as unknown as Ans
 const pollWith = (status: unknown): Poll =>
   ({
     id: "p",
-    datum: { startTime: T0, timingConfig: { draftLength: 300_000, votingLength: 180_000, tallyLength: 120_000 }, status },
+    datum: { thresholds: { execute: 100n }, startTime: T0, timingConfig: { draftLength: 300_000, votingLength: 180_000, tallyLength: 120_000 }, status },
   }) as unknown as Poll;
 
 describe("phaseOf", () => {
@@ -112,5 +112,20 @@ describe("margin", () => {
     expect(phaseOf(d, undefined, T0 + 600_000, 0)).toBe("closable");
     expect(phaseOf(d, undefined, T0 + 600_000, 15_000)).toBe("challengeable");
     expect(phaseOf(d, undefined, T0 + 615_000, 15_000)).toBe("closable");
+  });
+});
+
+describe("court step labels", () => {
+  it("chains the close and the count when votes are waiting", () => {
+    expect(nextStepLabel("court-endable", pollWith({ kind: "Voting" }), 2)).toBe("Close the vote and count it");
+    expect(nextStepLabel("court-endable", pollWith({ kind: "Voting" }), 0)).toBe("Close the vote");
+    expect(PHASE_LABEL["court-endable"]).toBe("Votes are in; counting next");
+  });
+  it("shouts for the count while the count window is open", () => {
+    expect(nextStepLabel("court-tally", pollWith({ kind: "Tally", votes: [0n, 0n, 0n] }), 1)).toBe("Count the votes now");
+  });
+  it("never offers to settle when the count has no winner", () => {
+    expect(nextStepLabel("court-closable", pollWith({ kind: "Tally", votes: [0n, 0n, 0n] }), 3)).toBe("Close the court");
+    expect(nextStepLabel("court-closable", pollWith({ kind: "Tally", votes: [0n, 5000n, 0n] }), 0)).toBe("Settle by the court's result");
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { QuestionUtxo } from "@off/questions";
 import type { Poll, Position } from "@off/dao";
-import { findPositions } from "@off/dao";
+import { findPositions, findVotes } from "@off/dao";
 import type { Verdict } from "@off/data";
 import type { BetUtxo } from "@off/bet";
 import { MIN_STAKE, betFee } from "@off/bet";
@@ -29,6 +29,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
   const [positions, setPositions] = useState<Position[]>([]);
   const [voted, setVoted] = useState(false);
   const [need0, setNeed0] = useState<{ create: bigint; vote: bigint } | null>(null);
+  const [uncounted, setUncounted] = useState(0);
   const [courtErr, setCourtErr] = useState<string | null>(null);
   const signer = w.signer;
   const env = signer ? { p: protocol, signer, run: w.run } : null;
@@ -59,6 +60,12 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
 
   const { datum } = q;
   const phase = phaseOf(datum, poll, snapshot.chainTime);
+  useEffect(() => {
+    let live = true;
+    if (!poll || !(phase === "court-endable" || phase === "court-tally")) { setUncounted(0); return; }
+    findVotes(protocol.ctx, poll.id).then((v) => live && setUncounted(v.length)).catch(() => undefined);
+    return () => { live = false; };
+  }, [poll, phase, protocol, snapshot.chainTime, w.txLog.length]);
   const offers = offersOn(snapshot, q.id, now);
   const takeable = offers.filter((o) => o.datum.maker !== signer?.address);
   const state = datum.state;
@@ -70,6 +77,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
     takeable: takeable.length,
     positions: positions.length,
     voted,
+    uncounted,
     now: snapshot.chainTime,
     cancelBy: datum.question.cancelBy,
     answerBy: datum.question.answerBy,
@@ -206,8 +214,15 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
       {has("next") && (
         <div className="panel">
           <h3>Next step</h3>
+          {phase === "court-tally" && uncounted > 0 && poll && (
+            <div className="note" role="alert" style={{ fontWeight: 700, marginBottom: 10 }}>
+              Count the votes now ({Math.max(0, Math.ceil((act.pollTimes(poll).tallyEnd - now) / 1000))} s left). Votes that are not counted before the count window ends never count, and the court ends with no result.
+            </div>
+          )}
+          {phase === "court-endable" && uncounted > 0 && <p className="small" style={{ marginBottom: 10 }}>{uncounted} {uncounted === 1 ? "vote is" : "votes are"} in. One click closes the vote and counts it.</p>}
           <p className="small muted">Anyone can run this step; it moves the question on and pays whoever is owed.</p>
-          <Act kind="dark" disabled={!has("next")!.enabled} title={why("next")} onClick={async () => { if (env) toast("Done.")(await act.runNextStep(env, q, poll)); }}>{has("next")!.label}</Act>
+          <Act kind="dark" onError={setCourtErr} disabled={!has("next")!.enabled} title={why("next")} onClick={async () => { if (env) toast("Done.")(await act.runNextStep(env, q, poll)); }}>{has("next")!.label}</Act>
+          {courtErr && !(has("challenge") || has("vote") || lockStake) && <p className="err small" role="alert" style={{ marginTop: 8 }}>{courtErr}</p>}
         </div>
       )}
 
