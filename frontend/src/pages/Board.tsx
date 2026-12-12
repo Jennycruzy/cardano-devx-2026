@@ -4,6 +4,7 @@ import { Gate } from "../components/Data";
 import { QuestionCard } from "../components/QuestionCard";
 import { liveQuestions, pollOf, settledQuestions } from "../chain/snapshot";
 import { phaseOf } from "../lib/phase";
+import { inFilter } from "../lib/board";
 import { isTestRun } from "../lib/testRuns";
 import { Empty } from "../components/ui";
 
@@ -13,6 +14,7 @@ const FILTERS = [
   ["challenge", "Open to challenge"],
   ["court", "In court"],
   ["settled", "Settled"],
+  ["lapsed", "Not answered in time"],
 ] as const;
 
 export default function Board() {
@@ -30,11 +32,7 @@ export default function Board() {
         {({ snapshot, now }) => {
           const live = liveQuestions(snapshot);
           const rows0 = (filter === "settled" ? settledQuestions(snapshot).filter((q) => !isTestRun(q.datum.question.text)) : live).filter((q) => {
-            if (filter === "all" || filter === "settled") return true;
-            const ph = phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime);
-            if (filter === "answer") return ph === "answerable" || ph === "waiting";
-            if (filter === "challenge") return ph === "challengeable" || ph === "closable";
-            return ph.startsWith("court");
+            return filter === "settled" || inFilter(filter, phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime));
           });
           // real questions first; labelled demo fakes (for the replay page) fill in at most a third of the cards
           const isDemoQ = (q: (typeof rows0)[number]) => q.datum.question.text.startsWith("Demo:");
