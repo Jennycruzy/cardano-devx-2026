@@ -51,6 +51,11 @@ pub fn pays_all(
   address_ok(address) && match(paid_value(outputs, address, tag), held, >=)
 }
 
+/// Extra time after the question's last court moment before a refund is
+/// allowed, so a verdict counted at the very end can still be recorded first
+/// (one day).
+pub const margin = 86_400_000
+
 pub fn validate_spend(
   answer_policy: PolicyId,
   datum: ProtectionDatum,
@@ -94,8 +99,10 @@ pub fn validate_spend(
             )
           is {
             Some(question) -> {
-              // the question can no longer be answered, challenged or judged
-              let over = question.question.answer_by + question.terms.answer_window + question.terms.max_court
+              // the question can no longer be answered, challenged or judged,
+              // and the court's verdict has had time to be recorded: the
+              // question itself only expires after two court lengths
+              let over = question.question.answer_by + question.terms.answer_window + 2 * question.terms.max_court + margin
               and {
                 lower >= datum.deadline,
                 lower > over,

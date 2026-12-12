@@ -9,6 +9,7 @@ import {
   findProtections,
   lockGated,
   lockProtection,
+  PROTECTION_MARGIN_MS,
   protectionActionToData,
   protectionMarket,
   type ProtectionUtxo,
@@ -324,7 +325,7 @@ export async function protectionExpires(w: World) {
   await settle(w, settledId, "yes");
   const q = await requireQuestion(ctx, silent);
   await env.waitUntil(vault.datum.deadline + 5_000);
-  expect(vault.datum.deadline).toBeGreaterThan(q.datum.question.answerBy + q.datum.terms.answerWindow + q.datum.terms.maxCourt);
+  expect(vault.datum.deadline).toBeGreaterThan(q.datum.question.answerBy + q.datum.terms.answerWindow + 2 * q.datum.terms.maxCourt + PROTECTION_MARGIN_MS);
 
   // the settled question's vault: showing its record makes the refund fail
   await failsWith("refund a vault whose question settled", EVAL_FAILED, expireProtection(ctx, market, actors.judge, other));

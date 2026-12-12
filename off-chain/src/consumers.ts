@@ -186,12 +186,12 @@ export function protectionMarket(ctx: ProtocolContext, blueprint: Blueprint = re
   return { script, address: addressOf(script, ctx.networkId) };
 }
 
-/** Extra time after the question's latest possible court that a default deadline leaves (one day). */
+/** Time after the question's own expiry before a refund is allowed, so a verdict counted at the very end can still be recorded (one day). */
 export const PROTECTION_MARGIN_MS = 86_400_000;
 
-/** The earliest time a question's vault can be refunded for lack of a settled record. */
+/** A vault can be refunded only after this time, for lack of a settled record. */
 export const protectionOver = (q: { question: { answerBy: number }; terms: { answerWindow: number; maxCourt: number } }): number =>
-  q.question.answerBy + q.terms.answerWindow + q.terms.maxCourt;
+  q.question.answerBy + q.terms.answerWindow + 2 * q.terms.maxCourt + PROTECTION_MARGIN_MS;
 
 /**
  * Lock `lovelace` against a question. No script runs here, so the builder
@@ -209,8 +209,8 @@ export async function lockProtection(
   const funder = await payerAddress(ctx, payer);
   assertPayableAddress(funder, "funder");
   assertPayableAddress(input.beneficiary, "beneficiary");
-  const deadline = input.deadline ?? protectionOver(q.datum) + PROTECTION_MARGIN_MS;
-  if (deadline <= protectionOver(q.datum)) throw new Error("the deadline is before the question's court can end, so a refund would not be allowed");
+  const deadline = input.deadline ?? protectionOver(q.datum) + 1;
+  if (deadline <= protectionOver(q.datum)) throw new Error("the deadline is before the question's court has had time to record its verdict, so a refund would not be allowed");
   const datum: ProtectionDatum = { questionId: input.questionId, funder, beneficiary: input.beneficiary, paysOn: input.paysOn, deadline };
   const built = await build(
     ctx,

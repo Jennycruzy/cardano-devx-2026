@@ -46,8 +46,10 @@ Rules that hold for every spend:
 whose `pays_on` is `Void` never pays the beneficiary.
 
 `Expire`: the transaction's lower bound is at or after `deadline` and after
-the question's last possible court (`answer_by + answer_window + max_court`),
-and the question is shown open or in the court. An answered question must be
+the moment the question itself could expire plus a margin of one day
+(`answer_by + answer_window + 2 * max_court + margin`). A verdict counted at the
+very end of the longest court can therefore still be recorded before any
+refund is possible. The question is shown open or in the court. An answered question must be
 finalised, and a settled one pays by `Settle`, so neither refunds. The funder
 is paid.
 
@@ -59,8 +61,12 @@ is paid.
 | Two vaults paid by one output | One script input per transaction; payouts are tagged with the vault's own reference |
 | Payout to another address, or too little | The due address and the vault's full value are required |
 | Refund by hiding a settled record | The refund needs the question shown, and open or in court |
-| Early deadline taking the funds back from a live question | The refund also waits for the question's last possible court |
+| Early deadline taking the funds back from a live question | The refund also waits until the question could itself expire, plus a day, so a court verdict counted at the last moment is recorded first |
 | Question spent instead of referenced | Only reference inputs are read |
+
+A vault whose `question_nft` names no question of this answer deployment can
+never be settled or refunded, because the question must be shown. The SDK
+checks this when locking; a raw lock does not.
 
 Tests: `on-chain/lib/standing_answer/protection.test.ak`, and the simulated
 chain scenarios in `off-chain/test/consumers.ts`.

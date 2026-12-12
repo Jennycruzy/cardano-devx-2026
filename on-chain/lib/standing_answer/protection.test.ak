@@ -367,7 +367,7 @@ test the_policy_is_fixed_by_the_script_not_the_datum() {
 // ------------------------------------------------------------------ expire
 
 fn over() -> Int {
-  mock.answer_by + mock.window + bet_mock.terms().max_court
+  mock.answer_by + mock.window + 2 * bet_mock.terms().max_court + protection_rules.margin
 }
 
 fn expiring(reference: Input, lower: Int, outputs: List<Output>) -> Bool {
