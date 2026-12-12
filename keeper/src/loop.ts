@@ -67,9 +67,29 @@ export async function retryUntil<T>(
     } catch (error) {
       if (options.fatal?.(error)) throw error;
       const left = by - marginMs - (await options.now());
-      options.log?.(`retry ${tries}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]} (${Math.max(0, Math.round(left / 1000))} s left)`);
+      options.log?.(`retry ${tries}: ${errorText(error)} (${Math.max(0, Math.round(left / 1000))} s left)`);
       if (left <= everyMs) throw error;
       await sleep(everyMs);
     }
   }
+}
+
+/**
+ * One line for a log: the error's first line and the first line of each cause
+ * under it, so a refusal names the ledger's own reason and not only the wrapper.
+ */
+export function errorText(error: unknown, maxLength = 600): string {
+  const parts: string[] = [];
+  const seen = new Set<unknown>();
+  let e: unknown = error;
+  while (e !== undefined && e !== null && !seen.has(e) && parts.length < 4) {
+    seen.add(e);
+    const message = typeof e === "object" && "message" in e ? (e as { message?: unknown }).message : e;
+    const text = typeof message === "string" ? message : JSON.stringify(message) ?? String(message);
+    const first = text.split("\n")[0]!.trim();
+    if (first !== "") parts.push(first);
+    e = typeof e === "object" ? (e as { cause?: unknown }).cause : undefined;
+  }
+  const line = parts.join(" <- ");
+  return line.length > maxLength ? `${line.slice(0, maxLength)}...` : line;
 }

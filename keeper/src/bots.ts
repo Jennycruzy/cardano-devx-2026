@@ -3,12 +3,12 @@
 
 import { output } from "../../off-chain/src/node.ts";
 import { cancelBet, findBets, MIN_STAKE, offer, take } from "../../off-chain/src/bet.ts";
-import { nowOf, slotStart } from "../../off-chain/src/context.ts";
+import { chainNow, nowOf, slotStart } from "../../off-chain/src/context.ts";
 import { answer, ask, cancelAsk, keyHashOf, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
 import { decodeCourtSettings } from "../../off-chain/src/dao-data.ts";
 import { OPTION_OF } from "../../off-chain/src/court.ts";
 import { findCourtSettings, findPositions, listPolls, phases, vote } from "../../off-chain/src/dao.ts";
-import { isTransient } from "./loop.ts";
+import { errorText, isTransient } from "./loop.ts";
 import {
   decide,
   formFor,
@@ -142,7 +142,7 @@ export async function questionBotRound(rt: Runtime, sources: Sources, log: Log, 
     }
     return { transient: false };
   } catch (error) {
-    log(`question bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    log(`question bot: ${errorText(error)}`);
     return { transient: isTransient(error) };
   }
 }
@@ -169,12 +169,12 @@ export async function answerBotRound(rt: Runtime, sources: Sources, log: Log, be
         await rt.send(who, `answer ${q.id} ${decision.verdict}`, built);
         await between?.();
       } catch (error) {
-        log(`answer bot: ${q.id}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+        log(`answer bot: ${q.id}: ${errorText(error)}`);
         transient ||= isTransient(error);
       }
     }
   } catch (error) {
-    log(`answer bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    log(`answer bot: ${errorText(error)}`);
     return { transient: isTransient(error) };
   }
   return { transient };
@@ -219,7 +219,7 @@ export async function replayBotRound(rt: Runtime, sources: Sources, log: Log): P
       await askOne(rt, who, kind, now, true, false);
     }
   } catch (error) {
-    log(`replay bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    log(`replay bot: ${errorText(error)}`);
     transient ||= isTransient(error);
   }
   return { transient };
@@ -250,12 +250,12 @@ export async function matchBotRound(rt: Runtime, log: Log, between?: () => Promi
         await rt.send(taker, `bet-take ${q.id}`, built);
         await between?.();
       } catch (error) {
-        log(`match bot: ${q.id}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+        log(`match bot: ${q.id}: ${errorText(error)}`);
         transient ||= isTransient(error);
       }
     }
   } catch (error) {
-    log(`match bot: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    log(`match bot: ${errorText(error)}`);
     return { transient: isTransient(error) };
   }
   return { transient };
@@ -275,7 +275,7 @@ export async function recycleRound(rt: Runtime, log: Log): Promise<{ transient: 
     await rt.send(from, `recycle ${amount / 1_000_000n} ada`, built);
     return { transient: false };
   } catch (error) {
-    log(`recycle: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    log(`recycle: ${errorText(error)}`);
     return { transient: isTransient(error) };
   }
 }
@@ -290,6 +290,8 @@ export async function jurorRound(rt: Runtime, sources: Sources, log: Log): Promi
   const who = rt.wallets.keeper;
   try {
     const now = await nowOf(rt.ctx);
+    // the vote's lower bound: the latest block's time, since a node checks a transaction against the slot after its tip
+    const tip = await chainNow(rt.ctx.fetcher);
     const polls = await listPolls(rt.ctx);
     const questions = await listQuestions(rt.ctx);
     const keyHash = keyHashOf(who.address);
@@ -309,17 +311,17 @@ export async function jurorRound(rt: Runtime, sources: Sources, log: Log): Promi
       // one position per poll: a position that already carries a lock for this poll has voted
       if (mine.some((p) => p.datum.locks.some((l) => l.proposalId === poll.id))) continue;
       const free = mine
-        .filter((p) => p.stake >= voteAt && p.datum.locks.every((l) => l.unlockTime <= now))
+        .filter((p) => p.stake >= voteAt && p.datum.locks.every((l) => l.unlockTime <= tip))
         .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
       if (free === undefined) {
         log(`juror: no free position to vote in ${q.id}`);
         continue;
       }
-      const { built } = await vote(rt.ctx, who.wallet, poll, free, OPTION_OF[truth.verdict], now);
+      const { built } = await vote(rt.ctx, who.wallet, poll, free, OPTION_OF[truth.verdict], tip);
       await rt.send(who, `juror-vote ${q.id} ${truth.verdict}`, built);
     }
   } catch (error) {
-    log(`juror: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    log(`juror: ${errorText(error)}`);
     return { transient: isTransient(error) };
   }
   return { transient: false };

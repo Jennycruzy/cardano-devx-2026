@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backoffMs, isTransient, retryUntil, runForever } from "../src/loop.ts";
+import { backoffMs, errorText, isTransient, retryUntil, runForever } from "../src/loop.ts";
 
 describe("what counts as a struggling service", () => {
   it.each(["Koios answered 429", "HTTP 503 Service Unavailable", "connect ECONNRESET", "fetch failed", "request timed out", "Too Many Requests"])(
@@ -94,5 +94,22 @@ describe("a step with a short window", () => {
     let calls = 0;
     await expect(retryUntil(async () => { calls++; throw new Error("gone"); }, 60_000, { ...c, fatal: () => true })).rejects.toThrow("gone");
     expect(calls).toBe(1);
+  });
+});
+
+describe("errorText", () => {
+  it("names the cause under a wrapper, so a refusal shows the ledger's own reason", () => {
+    const ledger = new Error("ConwayUtxowFailure (UtxoFailure (OutsideValidityIntervalUTxO ...))\nmore");
+    const wrapped = new Error("the ledger refused the transaction\nsecond line", { cause: ledger });
+    expect(errorText(wrapped)).toBe("the ledger refused the transaction <- ConwayUtxowFailure (UtxoFailure (OutsideValidityIntervalUTxO ...))");
+  });
+  it("reads a cause that is a plain value", () => {
+    expect(errorText(new Error("refused", { cause: { status: 400, body: "BadInputsUTxO" } }))).toBe('refused <- {"status":400,"body":"BadInputsUTxO"}');
+  });
+  it("stops on a cycle and cuts a long line", () => {
+    const a = new Error("a") as Error & { cause?: unknown };
+    a.cause = a;
+    expect(errorText(a)).toBe("a");
+    expect(errorText(new Error("x".repeat(50)), 10)).toBe("xxxxxxxxxx...");
   });
 });

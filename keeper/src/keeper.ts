@@ -1,11 +1,11 @@
 // The keeper: finds what is ready for a permissionless step and takes it.
 
 import { findBets, settle, settleByOf, timeoutBet, type BetUtxo } from "../../off-chain/src/bet.ts";
-import { nowOf } from "../../off-chain/src/context.ts";
+import { chainNow, nowOf } from "../../off-chain/src/context.ts";
 import { expire, finaliseByCourt } from "../../off-chain/src/court.ts";
 import { acceptDraft, endVoting, findPoll, findVotes, listPolls, phases, tally, winnerOf, type Poll } from "../../off-chain/src/dao.ts";
 import { finaliseUnchallenged, listQuestions, type QuestionUtxo } from "../../off-chain/src/questions.ts";
-import { isTransient, retryUntil } from "./loop.ts";
+import { errorText, isTransient, retryUntil } from "./loop.ts";
 import type { Runtime } from "./runtime.ts";
 import { courtAlerts, nextDueIn, pickSteps, type BetView, type PollView, type QuestionView, type Snapshot, type Step } from "./steps.ts";
 
@@ -85,10 +85,13 @@ export async function execute(rt: Runtime, step: Step, log?: (line: string) => v
         const stage = poll.datum.status.kind;
         const wanted = step.kind === "accept-draft" ? "Draft" : step.kind === "end-voting" ? "Voting" : "Tally";
         if (stage !== wanted) throw new GoneError(`the poll is already in ${stage}`);
-        const now = await nowOf(ctx);
+        // a node checks a transaction against the slot after its latest block, not against this machine's clock,
+        // so the lower bound is the latest block's time: a bound from the clock is usually still in the node's future
+        const tip = await chainNow(ctx.fetcher);
+        if (step.kind === "end-voting" && tip < phases(poll.datum).votingEnd) throw new Error("no block after the end of voting yet");
         const built =
           step.kind === "accept-draft" ? await acceptDraft(ctx, payer, poll)
-          : step.kind === "end-voting" ? await endVoting(ctx, payer, poll, now)
+          : step.kind === "end-voting" ? await endVoting(ctx, payer, poll, tip)
           : await tally(ctx, payer, poll, await findVotes(ctx, poll.id));
         return rt.send(who, `${step.kind} ${step.id}`, built);
       };
@@ -115,7 +118,7 @@ export async function keeperRound(rt: Runtime, log: (line: string) => void): Pro
       await execute(rt, step, log);
     } catch (error) {
       // a step another keeper took first, or one not yet valid, is simply tried again next round
-      log(`skip ${step.kind} ${"id" in step ? step.id : step.key}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+      log(`skip ${step.kind} ${"id" in step ? step.id : step.key}: ${errorText(error)}`);
       if (isTransient(error)) transient = true;
     }
   }
