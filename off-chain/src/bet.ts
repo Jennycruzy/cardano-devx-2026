@@ -57,12 +57,6 @@ export const MAX_BET_FEE_BPS = 1_000;
 /** A fee below this is not an output of its own, so it is waived. */
 export const MIN_BET_FEE = 1_200_000n;
 
-/** The fee on a pot, as the script computes it: a fee below the minimum is waived. */
-export const betFeeOf = (pot: bigint, feeBps: number): bigint => {
-  const fee = (pot * BigInt(feeBps)) / 10_000n;
-  return fee >= MIN_BET_FEE ? fee : 0n;
-};
-
 /** Time after the question's latest court before a matched bet can be refunded. */
 export const BET_MARGIN_MS = 604_800_000;
 

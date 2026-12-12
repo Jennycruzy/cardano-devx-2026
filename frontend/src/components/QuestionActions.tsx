@@ -4,7 +4,7 @@ import type { Poll, Position } from "@off/dao";
 import { findPositions } from "@off/dao";
 import type { Verdict } from "@off/data";
 import type { BetUtxo } from "@off/bet";
-import { MIN_STAKE, betFeeOf } from "@off/bet";
+import { MIN_STAKE, betFee } from "@off/bet";
 
 import { useWallet } from "../app/state";
 import * as act from "../app/actions";
@@ -79,7 +79,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
 
   const closesAt = datum.question.eventTime - protocol.ctx.timing.takeLeadMs;
   const betFeeBps = protocol.deployment.bet?.feeBps ?? 0;
-  const betFee = stakeL === undefined ? 0n : betFeeOf(2n * stakeL, betFeeBps);
+  const betFee = stakeL === undefined ? 0n : betFee(2n * stakeL, betFeeBps);
   const need = signer === null;
   const lockStake = positions.length < 2 && (w.balances?.court ?? 0n) > 0n;
   const toast = (label: string) => (hash: string) => say(<>{label} <TxLink hash={hash} /></>);

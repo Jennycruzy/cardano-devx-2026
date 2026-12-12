@@ -2,7 +2,7 @@
 // public builders anyone else uses, from their own wallets.
 
 import { output } from "../../off-chain/src/node.ts";
-import { findBets, offer, take } from "../../off-chain/src/bet.ts";
+import { cancelBet, findBets, MIN_STAKE, offer, take } from "../../off-chain/src/bet.ts";
 import { nowOf, slotStart } from "../../off-chain/src/context.ts";
 import { answer, ask, cancelAsk, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
 import { isTransient } from "./loop.ts";
@@ -87,6 +87,31 @@ async function askOne(rt: Runtime, who: Wallet, kind: Kind, now: number, demo: b
   return id;
 }
 
+/**
+ * Keep one small offer open on every question the bot asked, until ten minutes
+ * before its event, and take back the ones whose time ran out. The match bot
+ * leaves these alone, so a visitor always has a bet to take.
+ */
+export async function standingOffers(rt: Runtime, who: Wallet, mine: QuestionUtxo[], now: number, between?: () => Promise<unknown>): Promise<void> {
+  const bets = await findBets(rt.ctx, rt.market);
+  for (const bet of bets) {
+    const d = bet.datum;
+    if (d.kind === "offer" && d.maker === who.address && d.stake === MIN_STAKE && d.takerBy <= now) {
+      await rt.send(who, `bet-cancel-standing ${d.questionId}`, await cancelBet(rt.ctx, rt.market, who.wallet, bet));
+    }
+  }
+  for (const q of mine) {
+    const { eventTime } = q.datum.question;
+    const closesAt = eventTime - rt.ctx.timing.takeLeadMs;
+    if (q.datum.state.kind !== "open" || now + 2 * MINUTE >= closesAt || q.datum.question.cancelBy >= closesAt) continue;
+    const have = bets.some((b) => b.datum.kind === "offer" && b.datum.questionId === q.id && b.datum.maker === who.address && b.datum.stake === MIN_STAKE);
+    if (have) continue;
+    const side = sideFor(q.id) === "yes" ? "no" : "yes";
+    await rt.send(who, `bet-offer-standing ${q.id}`, await offer(rt.ctx, rt.market, who.wallet, { questionId: q.id, side, stake: MIN_STAKE, takerBy: closesAt }));
+    await between?.();
+  }
+}
+
 /** The question bot: a few real, checkable questions every couple of hours, each with a small bet on one side. */
 export async function questionBotRound(rt: Runtime, sources: Sources, log: Log, between?: () => Promise<unknown>): Promise<{ transient: boolean }> {
   const who = rt.wallets.asker;
@@ -100,6 +125,7 @@ export async function questionBotRound(rt: Runtime, sources: Sources, log: Log, 
         await rt.send(who, `cancel ${q.id}`, await cancelAsk(rt.ctx, who.wallet, q.id));
       }
     }
+    await standingOffers(rt, who, mine, now, between);
     if (!batchDue(now, latestEvent(mine), rt.config.plan)) return { transient: false };
     const kinds = await batchKinds(now, batchTimes(now, rt.config.plan), sources);
     if (kinds === undefined) {
@@ -213,7 +239,7 @@ export async function matchBotRound(rt: Runtime, log: Log, between?: () => Promi
     const questions = new Map((await listQuestions(rt.ctx)).map((q) => [q.id, q] as const));
     for (const bet of await findBets(rt.ctx, rt.market)) {
       const d = bet.datum;
-      if (d.kind !== "offer" || d.maker !== makerAddress) continue;
+      if (d.kind !== "offer" || d.maker !== makerAddress || d.stake === MIN_STAKE) continue;
       const q = questions.get(d.questionId);
       if (q === undefined || q.datum.state.kind !== "open" || !matchable(now, q.datum.question, d.takerBy)) continue;
       try {
