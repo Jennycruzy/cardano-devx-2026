@@ -1,0 +1,17 @@
+{
+  "network": "preprod",
+  "what": "A solo court replay on the hosted app from a fresh browser wallet (headless Chromium): the labelled demo bot answered YES wrongly, the visitor challenged and voted YES, the keeper's juror voted NO by the named source, the keeper closed the vote and counted it inside the window, and the court settled NO.",
+  "question": "138347e906768395bda9e0295263f68893ae1d3d43a5246b5c6cb13fd9b89957",
+  "poll": "cb1f87b0f093f50439608bd56e3d049bdd9e822943c6ac6318dfbb77a15e1201",
+  "steps": {
+    "ask": "e987ba593f1ae7d587628f6af4fcc3d1db8e806acfba00df72d683cc147e6fa5",
+    "answer-wrong": "1a7b918dd014c49cf8d853aa2b357970fef9bacb94bbf57d351a03901d4889e1",
+    "challenge": "cce03ed1cb1917d37fe2dc9779d2dcd00852fdfdfea33daf280a0903b4bfba44",
+    "accept-draft": "2c743c4df76c44c4b74fab705dd4605cff90ed68fe0185dc7362729a77070b7f",
+    "juror-vote-no": "d79f8d37dac114e35b7b04cb0e66cb3ce17da6a96e7a085ec43b1ef9a99b779d",
+    "visitor-vote-yes": "b369cc3b8aee0a486a69172676f7d7f1258ff5c483df4546e7d94439fc7d31c9",
+    "end-voting": "05a07345e4326ed5e97573fdd1ad3b6b80a9870d1036bea5c96a53026d4c85b2",
+    "tally": "4ffb37e84b148736e77326c8dab9fd677f5b70110474cc2629f4368f9e06693f",
+    "finalise-by-court": "98d81c8c3b4a9ebbacae2c66eb0c75f412898b52ed817a310c770228bdf43c43"
+  }
+}

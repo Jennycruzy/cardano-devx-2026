@@ -81,6 +81,10 @@ export async function execute(rt: Runtime, step: Step, log?: (line: string) => v
         if (q === undefined || q.datum.state.kind !== "disputed") throw new GoneError("the question is no longer disputed");
         const poll = await findPoll(ctx, q.datum.state.proposalId);
         if (poll === undefined) throw new GoneError("the poll is gone");
+        // someone else may have taken this step already; then there is nothing left to try
+        const stage = poll.datum.status.kind;
+        const wanted = step.kind === "accept-draft" ? "Draft" : step.kind === "end-voting" ? "Voting" : "Tally";
+        if (stage !== wanted) throw new GoneError(`the poll is already in ${stage}`);
         const now = await nowOf(ctx);
         const built =
           step.kind === "accept-draft" ? await acceptDraft(ctx, payer, poll)

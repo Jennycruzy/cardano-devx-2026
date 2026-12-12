@@ -125,6 +125,19 @@ What each browser wallet did in the app:
 | frank | Test ADA from the faucet | [`5296d8040f…70e492`](https://preprod.cardanoscan.io/transaction/5296d8040f3f5bd2a699c01097f4126fd5ccf323e6d338bc9342f255fc70e492) |
 | frank | Take offer | [`98185244a4…99992c`](https://preprod.cardanoscan.io/transaction/98185244a4a1e561f728481b71aeebf37c125620cf14f690e80438b6dd99992c) |
 
+**A solo court replay on the hosted app, 12 December 2026** ([`preprod-solo-replay.json`](deployments/preprod-solo-replay.json)). One fresh browser wallet, driven in headless Chromium: faucet, lock stake, challenge, vote. The question is `138347e906…`; the demo bot answered YES, the source says NO.
+
+| Step | Transaction |
+|---|---|
+| Demo bot posts a wrong answer (YES) on a block question | [`1a7b918dd0…4889e1`](https://preprod.cardanoscan.io/transaction/1a7b918dd014c49cf8d853aa2b357970fef9bacb94bbf57d351a03901d4889e1) |
+| Visitor's browser wallet challenges: second bond and the poll, one transaction | [`cce03ed1cb…bfba44`](https://preprod.cardanoscan.io/transaction/cce03ed1cb1917d37fe2dc9779d2dcd00852fdfdfea33daf280a0903b4bfba44) |
+| The vote is opened | [`2c743c4df7…070b7f`](https://preprod.cardanoscan.io/transaction/2c743c4df76c44c4b74fab705dd4605cff90ed68fe0185dc7362729a77070b7f) |
+| The keeper's juror votes NO, by what the named source shows | [`d79f8d37da…9b779d`](https://preprod.cardanoscan.io/transaction/d79f8d37dac114e35b7b04cb0e66cb3ce17da6a96e7a085ec43b1ef9a99b779d) |
+| The visitor votes YES | [`b369cc3b8a…7d31c9`](https://preprod.cardanoscan.io/transaction/b369cc3b8aee0a486a69172676f7d7f1258ff5c483df4546e7d94439fc7d31c9) |
+| The keeper closes the vote, 20 seconds after voting ended | [`05a07345e4…4c85b2`](https://preprod.cardanoscan.io/transaction/05a07345e4326ed5e97573fdd1ad3b6b80a9870d1036bea5c96a53026d4c85b2) |
+| The keeper counts the votes inside the two-minute window | [`4ffb37e84b…06693f`](https://preprod.cardanoscan.io/transaction/4ffb37e84b148736e77326c8dab9fd677f5b70110474cc2629f4368f9e06693f) |
+| The court's result settles the question: 68.8 ADA to the challenger | [`98d81c8c3b…f43c43`](https://preprod.cardanoscan.io/transaction/98d81c8c3b4a9ebbacae2c66eb0c75f412898b52ed817a310c770228bdf43c43) |
+
 **Payouts checked against the terms** (same file, checked by [`frontend/scripts/verify-court-payout.ts`](frontend/scripts/verify-court-payout.ts))
 
 | Check | Expected | Paid on chain | Result |
