@@ -25,9 +25,9 @@ Numbers were checked on 11 December 2026: counts from CI run [48847950575](https
 
 | Claim | Evidence | How to check |
 |---|---|---|
-| Aiken: 2,638 checks, 0 errors, zero warnings. | CI log line "Summary 2638 checks, 0 errors, 0 warnings" for run 48847950575. | Reproducible: `just test-on-chain` |
-| 460 Aiken test functions, 22 of them property tests. | CI log lists 460 passed. 460 `test` definitions are in `on-chain/lib` and `on-chain/validators`, and 22 of them are named `prop_...`. | Reproducible: `grep -rh "^test " on-chain/lib on-chain/validators | wc -l` |
-| Off-chain builders and the protocol on a simulated chain: 79 tests. | 79 passed locally (see "Counts re-run"). | Reproducible: `cd off-chain && npm test` |
+| Aiken: 2,887 checks, 0 errors, zero warnings. | `aiken check` prints "Summary 2887 checks, 0 errors, 0 warnings" at the commit named in "Counts re-run". | Reproducible: `just test-on-chain` |
+| 511 Aiken test functions, 24 of them property tests. | 511 `test` definitions are in `on-chain/lib` and `on-chain/validators`; 24 of them are property tests (the run reports 487 unit and 24 property). | Reproducible: `grep -rh "^test " on-chain/lib on-chain/validators | wc -l` |
+| Off-chain builders and the protocol on a simulated chain: 91 tests. | 91 passed locally (see "Counts re-run"). | Reproducible: `cd off-chain && npm test` |
 | Devnet end-to-end on Yaci: 18 scenarios pass in CI. | CI log: `test/devnet.integration.test.ts (18 tests)`, listing each scenario by name. It needs Yaci DevKit and Java 21 and cannot run on a small machine. | Live link (CI run); Reproducible with Yaci |
 | Frontend: Vitest tests pass. Keeper and bots: Vitest tests pass. | Frontend 70 at `a722cef` and 74 now; keeper 81 (see "Counts re-run"). | Reproducible: `just test-frontend test-keeper` |
 | CI runs `just build` and `just test`, including the devnet part. | [`.github/workflows/test.yml`](.github/workflows/test.yml) sets `CARDANO_INIT_REQUIRE_DEVNET: "1"`; run 48847950575 passed. | Live link |
@@ -68,8 +68,8 @@ Numbers were checked on 11 December 2026: counts from CI run [48847950575](https
 |---|---|---|
 | 919,300 tCOURT can never be spent or voted with again. | The tokens sit at `addr_test1wq5gl6nh5rm8f3sgp2ka3mfu5skdt2fqhu0spsxnucesdeqxrttf6`, the address of `locked_forever` (script hash `288fea77...`), whose only handler returns False for every datum and redeemer and has no other purpose. Tests `nothing_can_be_spent_with_*` in `on-chain/validators/locked_forever.ak`; the record is [`deployments/preprod-court-lock.json`](deployments/preprod-court-lock.json); transaction [c986085f4b](https://preprod.cardanoscan.io/transaction/c986085f4b88ccc0f1399e38d35ca3597fd5a05f6f5712d893c1296c5bb6d915). The deployer kept 30,000 so the faucet can be refilled; the faucet's own 47,000 covers about 156 claims. | Live link and Reproducible |
 | The test token can be made once and cannot be burned or minted again. | Policy in `on-chain/validators/court_token.ak` and `capped_token.ak`; the only transaction it approves spends the chosen seed and mints exactly the cap. Tests `no_mint_without_the_seed`, `no_burn`, `no_second_name_next_to_the_token`. | Reproducible |
-| A wallet can claim 300 tCOURT once (a dispute position of 100 and a vote position of 200). | `CLAIM_*` in `off-chain/src/court-token.ts`. The once-only limit is kept by whoever runs the pool, in the faucet and in the builder's own check, not by the token's policy. | Modelled |
-| The hosted faucet funds an address once a day and allows 5 requests per network address per hour. | `FaucetLedger` and `DEFAULT_LIMITS` in `frontend/src/lib/faucetRules.ts` (24 hours per address, per-address-and-hour limit); the hosted app sets the hourly limit to 5 through `FAUCET_PER_IP_MAX`. Unit tests in `frontend/src/lib/faucetRules.test.ts`. | Reproducible (rules); the hosted setting is Modelled |
+| A wallet can claim 300 tCOURT once (a dispute position of 100 and a vote position of 200), and the hosted faucet gives out at most 1,500 tCOURT a day in all. | `CLAIM_*` in `off-chain/src/court-token.ts`. The once-only limit is kept by whoever runs the pool, in the faucet and in the builder's own check, not by the token's policy. | Modelled |
+| The hosted faucet funds an address once a day, allows 5 requests per network address per hour, and gives at most 1,500 tCOURT a day. The network address is the one our proxy saw, never the client-written header. | `FaucetLedger` and `DEFAULT_LIMITS` in `frontend/src/lib/faucetRules.ts`; `clientAddress` in `frontend/api/faucet.ts`; the nginx site overwrites `X-Forwarded-For` with the address it saw. Tests `frontend/tests/faucet-limits.test.ts` (forged header values do not add network addresses) and the daily cap in `frontend/tests/faucet.test.ts`. | Reproducible (rules); the hosted setting is Modelled |
 | Votes weigh by the tCOURT locked in the voter's stake position; the option with the most weight wins if it reaches 150. | Court thresholds on chain; library rules; the devnet scenarios "the court picks void" and "the court confirms the answer". We did not write the weighting; it is the library's. | Reproducible |
 
 ## The app
@@ -98,17 +98,17 @@ Run on 11 December 2026 in a clean checkout of commit `a722cef`:
 
 | Suite | Result |
 |---|---|
-| `aiken check` (Aiken 1.1.24) | Summary 2638 checks, 0 errors, 0 warnings |
-| off-chain tests (`npm test`) | 79 passed; the 18 devnet scenarios are skipped locally (no Yaci) and run in CI, where all 18 passed |
-| keeper tests | 81 passed |
-| frontend tests | 70 passed at `a722cef`; 74 now, after four tests were added for the court-holders panel |
+| `aiken check` (Aiken 1.1.24) | Summary 2887 checks, 0 errors, 0 warnings |
+| off-chain tests (`npm test`) | 91 passed; the 18 devnet scenarios are skipped locally (no Yaci) and run in CI, where all 18 passed |
+| keeper tests | 90 passed |
+| frontend tests | 89 passed |
 
 ## Not claimed
 
 - No mainnet deployment. Everything runs on Cardano preprod.
 - No external audit of this code, and the ContractsLibrary v0.2.0 is beta and unaudited too.
-- The court on preprod is a test court. Its token is claimable from a faucet, so one person with many wallets could claim enough to outvote honest voters. The protocol does not prevent that on a claimable token.
-- The test token's supply is not spread out. Before 11 December 2026 the largest holder had 94.93% of it (the wallet that minted it). The policy cannot burn, so the deployer locked 919,300 (91.93%) at an address no one can spend from. That does not spread the token: afterwards the faucet, which we run, holds 47,000 of the 80,700 that can move. What votes is only the staked token: on 11 December 2026, 1,100 staked by 3 owners, the largest owner (the deployer's key) with 63.64%. The panel on /app/how shows the voting weight first and the token holders second.
+- The court on preprod is a test court run by one operator. Its token is claimable from a faucet. The faucet gives out at most 1,500 a day and the operator's juror stakes 20,000 and votes by the named source, so a crowd of new wallets can not outvote it in a day; but the juror is the operator's key, so on this test court the operator can decide a court, and a patient attacker could still gather weight over many days. The protocol does not prevent that on a claimable token.
+- The test token's supply is not spread out. Before 11 December 2026 the largest holder had 94.93% of it (the wallet that minted it). The policy cannot burn, so the deployer locked 919,300 (91.93%) at an address no one can spend from. That does not spread the token: afterwards the faucet, which we run, holds 47,000 of the 80,700 that can move. What votes is only the staked token. On 11 December 2026 it was 1,100 staked by 3 owners, the deployer's key with 63.64%. On 12 December 2026 the operator staked 20,000 in four positions for its juror (see `deployments/preprod-court-juror.json`), so the juror holds most of the voting weight and the deployer's 700 is a few percent. The panel on /app/how shows the voting weight first, names the juror, and shows the token holders second.
 - The once-per-wallet limit on the court token claim, and the faucet's rate limits, are kept by the hosted faucet, not by the chain.
 - The fee address and the sink address in our Settings are the same operator-controlled address, the wallet that deployed. Bonds forfeited by a court with no result go there.
 - The keeper and the demo bots are run by us. The app does not need them to be correct, since anyone can submit the time-based steps, but it needs them for the board to move and for a bet to be settled without someone doing it by hand.

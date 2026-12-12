@@ -32,7 +32,7 @@ A moment from the app: Ama and Kofi disagree about whether ADA will close above 
 | Watch the keeper's board | Open [/app](https://bet.38-49-216-59.sslip.io/app). Questions are asked, answered and settled on a schedule by the keeper and its demo bots. Every card links to its transactions. | 1 minute | No |
 | Replay a faked result | Open [/app/replay](https://bet.38-49-216-59.sslip.io/app/replay). A labelled demo bot posts a wrong answer on purpose, and a new one every six minutes, so one is always open to challenge. Challenge it, vote, and watch the court overturn it and the bond change hands. A simulation of the one-key path sits beside it. | The court itself takes about 15 minutes (10 minute draft, 3 minutes of voting, 2 minutes of counting). Or read the recorded run in the table below | Burner wallet to take part; none to watch |
 | Read a recorded run | Open any transaction in "Check it yourself" below. | 2 minutes | No |
-| Run the tests | `just test-on-chain` runs 2,638 Aiken checks. Full steps in "Run it". | About 3 minutes | No |
+| Run the tests | `just test-on-chain` runs 2,887 Aiken checks. Full steps in "Run it". | About 3 minutes | No |
 
 ## Check it yourself
 
@@ -162,11 +162,11 @@ Run against the current main branch. The CI run on the same commit passed, inclu
 
 | Suite | Result |
 |---|---|
-| Aiken (`aiken check`, zero warnings) | 2,638 checks, 0 errors. 460 test functions, 22 of them property tests that run many generated cases |
-| Off-chain builders and protocol on a simulated chain | 79 tests passed |
+| Aiken (`aiken check`, zero warnings) | 2,887 checks, 0 errors. 511 test functions, 24 of them property tests that run many generated cases |
+| Off-chain builders and protocol on a simulated chain | 91 tests passed |
 | Devnet end-to-end on Yaci (runs in CI, 18 scenarios) | 18 passed in CI. Dispute and court verdict for YES, NO and VOID; no votes; draft never accepted; poll closed by a stranger; unchallenged payout; cancel; fake polls and copies of a question; court token cap; court settings immutable; fields at their size limits; bets on a court verdict, on a void question and on an unchallenged answer; authority credential; Settings changes |
-| Frontend (Vitest) | 70 tests passed |
-| Keeper and demo bots (Vitest) | 81 tests passed |
+| Frontend (Vitest) | 89 tests passed |
+| Keeper and demo bots (Vitest) | 90 tests passed |
 
 Payouts on preprod match the terms to the lovelace (table above). Of the 18 devnet scenarios, "fields at their size limits" builds a transaction with every text field at its maximum and checks it fits.
 
@@ -300,7 +300,7 @@ Things about cardano-init and ContractsLibrary that took us time, in plain words
 
 | Taken from the starter or the library | Built during the hackathon |
 |---|---|
-| The `cardano-init` scaffold: folder layout, top-level `Justfile`, Yaci devnet scripts, the blueprint-to-off-chain bundling step | All validators: answer, bet, authority, effect, court token and launch gate, with their rules and 460 Aiken tests |
+| The `cardano-init` scaffold: folder layout, top-level `Justfile`, Yaci devnet scripts, the blueprint-to-off-chain bundling step | All validators: answer, bet, authority, effect, court token and launch gate, with their rules and 511 Aiken tests |
 | ContractsLibrary v0.2.0 (Apache-2.0): the DAO validators, Settings, `withdraw_zero`, `authorization`, and the `@contracts-library/meshjs` builders | Transaction builders for every action, the deploy and verify code, and the devnet end-to-end suite |
 | Aiken stdlib, MeshJS, Yaci DevKit | The keeper, the demo bots, the frontend and its server, the faucet |
 | The sample gift card contract that came with the scaffold (removed) | `spec/` protocol documents, `SECURITY.md`, the preprod deployment and every transaction record in `deployments/` |
@@ -406,8 +406,8 @@ Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.t
 ## Limits
 
 - The court is the holders of a test token on preprod. A mainnet court would use a real token with its own distribution.
-- The test token was first held almost entirely by the deployer (949,300 of 1,000,000, 94.93%). Its policy cannot burn, so on 11 December 2026 the deployer sent 919,300 (91.93%) to the address of a script with no spending path, in [`c986085f4b…b6d915`](https://preprod.cardanoscan.io/transaction/c986085f4b88ccc0f1399e38d35ca3597fd5a05f6f5712d893c1296c5bb6d915), and kept 30,000 (3.00%). The faucet holds 47,000 (4.70%). Only tCOURT staked in court stake positions votes. On 11 December 2026 that was 1,100 staked by 3 owners, and the largest owner (the deployer's key) had 700 of it, 63.64%. [`/app/how`](https://bet.38-49-216-59.sslip.io/app/how) shows the voting weight and the holders live.
-- A vote counts for the amount of tCOURT locked in the voter's stake position, and the option with the most weight wins. The test token comes from the faucet: each address can claim 300 once (24 hours between funding the same address, 5 requests per network address per hour on the hosted app). Someone with many wallets could gather enough weight to outvote honest voters on one question. What they could win is limited to that question's bonds and reward, and to the bets on it, each capped at half the bond. The faucet limit slows the gathering; it does not stop a determined attacker on a test token. See [`SECURITY.md`](SECURITY.md).
+- The test token was first held almost entirely by the deployer (949,300 of 1,000,000, 94.93%). Its policy cannot burn, so on 11 December 2026 the deployer sent 919,300 (91.93%) to the address of a script with no spending path, in [`c986085f4b…b6d915`](https://preprod.cardanoscan.io/transaction/c986085f4b88ccc0f1399e38d35ca3597fd5a05f6f5712d893c1296c5bb6d915), and kept 30,000 (3.00%). The faucet holds 47,000 (4.70%). Only tCOURT staked in court stake positions votes. On 11 December 2026 that was 1,100 staked by 3 owners, and the largest owner (the deployer's key) had 700 of it, 63.64%. On 12 December 2026 the operator staked 20,000 more in four positions for its juror, so the deployer's share is now a few percent and the juror's is most of it. [`/app/how`](https://bet.38-49-216-59.sslip.io/app/how) shows the voting weight and the holders live.
+- A vote counts for the amount of tCOURT locked in the voter's stake position, and the option with the most weight wins. The test token comes from the faucet: each address can claim 300 once (24 hours between funding the same address, 5 requests per network address per hour on the hosted app). The faucet gives out at most 1,500 tCOURT a day in all (kept across restarts), reads the caller's address from our own proxy and not from a client-written header, and the operator stakes 20,000 tCOURT for a juror that votes in every court by what the named source shows. A crowd of new wallets can not outvote it in a day, but the juror is one operator's key, so on this test court the operator can decide a court, and a patient attacker could still gather weight over many days. What they could win is limited to that question's bonds and reward, and to the bets on it, each capped at half the bond. See [`SECURITY.md`](SECURITY.md).
 - A bet pays out when someone finalises the question and settles the bet. Both are open to anyone; the hosted keeper does it, and a deadline lets anyone refund a bet if a question never settles.
 - A bet is capped at half the bond of its question (2.5 ADA at today's 5 ADA bond, 50 ADA at 100 ADA), and bets close at the question's event time. Many bets on one question can still add up past the bond. The residual risks are listed in [`spec/bet.md`](spec/bet.md) and [`SECURITY.md`](SECURITY.md).
 - The ContractsLibrary is beta software (v0.2.0) and has not been audited, and neither has this code.
