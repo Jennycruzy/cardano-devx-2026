@@ -248,6 +248,22 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     return { ctx, market, bet };
   }
 
+  it("an_offer_that_stays_open_to_the_last_minutes_before_the_event_is_refused", async () => {
+    const w = await world();
+    const id = await askBettable(w);
+    const base = ctxOf(w);
+    const ctx = { ...base, timing: { ...base.timing, takeLeadMs: 600_000 } };
+    const q = await requireQuestion(ctx, id);
+    await failsWith(
+      "offer open until the event", "offers must close at least",
+      offer(ctx, marketOf(w), w.actors.requester, { questionId: id, side: "yes", stake, takerBy: q.datum.question.eventTime }),
+    );
+    await failsWith(
+      "offer open until the last second", "offers must close at least",
+      offer(ctx, marketOf(w), w.actors.requester, { questionId: id, side: "yes", stake, takerBy: q.datum.question.eventTime - 599_000 }),
+    );
+  });
+
   it("a_bet_over_the_cap_is_refused_by_the_builder_and_by_the_script", async () => {
     const w = await world();
     const id = await askBettable(w);

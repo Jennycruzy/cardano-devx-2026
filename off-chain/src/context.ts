@@ -27,6 +27,8 @@ export type Timing = {
   takeTtlMs: number;
   /** Proposing new terms. */
   proposeTtlMs: number;
+  /** An offer closes this long before the event, so nobody takes it once the result is nearly known. Zero on a test chain. */
+  takeLeadMs: number;
   /** Start from `Date.now()` when it is later than the last block. */
   useWallClock: boolean;
 };
@@ -37,6 +39,7 @@ export const PUBLIC_TIMING: Timing = {
   disputeTtlMs: 180_000,
   takeTtlMs: 240_000,
   proposeTtlMs: 240_000,
+  takeLeadMs: 600_000,
   useWallClock: true,
 };
 
@@ -46,6 +49,7 @@ export const LOCAL_TIMING: Timing = {
   disputeTtlMs: 8_000,
   takeTtlMs: 30_000,
   proposeTtlMs: 120_000,
+  takeLeadMs: 0,
   useWallClock: false,
 };
 

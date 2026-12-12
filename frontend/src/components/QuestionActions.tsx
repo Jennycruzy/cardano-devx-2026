@@ -4,7 +4,7 @@ import type { Poll, Position } from "@off/dao";
 import { findPositions } from "@off/dao";
 import type { Verdict } from "@off/data";
 import type { BetUtxo } from "@off/bet";
-import { MIN_STAKE } from "@off/bet";
+import { MIN_STAKE, betFeeOf } from "@off/bet";
 
 import { useWallet } from "../app/state";
 import * as act from "../app/actions";
@@ -77,13 +77,16 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
     : stakeL > cap ? `The most on this question is ${ada(cap)}.`
     : null;
 
+  const closesAt = datum.question.eventTime - protocol.ctx.timing.takeLeadMs;
+  const betFeeBps = protocol.deployment.bet?.feeBps ?? 0;
+  const betFee = stakeL === undefined ? 0n : betFeeOf(2n * stakeL, betFeeBps);
   const need = signer === null;
   const lockStake = positions.length < 2 && (w.balances?.court ?? 0n) > 0n;
   const toast = (label: string) => (hash: string) => say(<>{label} <TxLink hash={hash} /></>);
 
   const bet = (side: "yes" | "no") => async () => {
     if (!env) return;
-    toast(`Offer placed for ${side.toUpperCase()}.`)(await act.placeBet(env, { questionId: q.id, side, stake: stakeL!, takerBy: datum.question.eventTime }));
+    toast(`Offer placed for ${side.toUpperCase()}.`)(await act.placeBet(env, { questionId: q.id, side, stake: stakeL!, takerBy: closesAt }));
   };
 
   return (
@@ -96,7 +99,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
           <div className="field">
             <label htmlFor="stake">Your stake (ADA)</label>
             <input id="stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} />
-            {stakeErr ? <div className="err">{stakeErr}</div> : <div className="hint">The most on this question is {ada(cap)}, {datum.terms.maxBetPerBondBps / 100}% of its {ada(datum.terms.bond)} bond. Someone matches it. The winner takes both stakes less a {datum.terms.feeBps / 100}% fee on the reward.</div>}
+            {stakeErr ? <div className="err">{stakeErr}</div> : <div className="hint">The most on this question is {ada(cap)}, {datum.terms.maxBetPerBondBps / 100}% of its {ada(datum.terms.bond)} bond. Someone matches it. The winner takes both stakes{betFee > 0n ? <>, less a {ada(betFee)} fee</> : <>; there is no fee on a bet this small</>}. The offer closes at {new Date(closesAt).toUTCString()}, {protocol.ctx.timing.takeLeadMs / 60_000} minutes before the event.</div>}
           </div>
           <div className="row">
             <Act kind="yes" disabled={!has("bet-yes")!.enabled || stakeErr !== null} title={why("bet-yes")} onClick={bet("yes")}>Bet YES</Act>

@@ -57,6 +57,12 @@ export const MAX_BET_FEE_BPS = 1_000;
 /** A fee below this is not an output of its own, so it is waived. */
 export const MIN_BET_FEE = 1_200_000n;
 
+/** The fee on a pot, as the script computes it: a fee below the minimum is waived. */
+export const betFeeOf = (pot: bigint, feeBps: number): bigint => {
+  const fee = (pot * BigInt(feeBps)) / 10_000n;
+  return fee >= MIN_BET_FEE ? fee : 0n;
+};
+
 /** Time after the question's latest court before a matched bet can be refunded. */
 export const BET_MARGIN_MS = 604_800_000;
 
@@ -310,6 +316,10 @@ export async function offer(
   const q = await requireQuestion(ctx, input.questionId);
   if (q.datum.state.kind === "final") throw new Error("the question is already settled");
   if (input.stake < MIN_STAKE) throw new Error(`the stake must be at least ${MIN_STAKE} lovelace`);
+  const lead = ctx.timing.takeLeadMs;
+  if (lead > 0 && input.takerBy > q.datum.question.eventTime - lead) {
+    throw new Error(`offers must close at least ${lead / 60_000} minutes before the event time, so nobody can take one once the result is nearly known`);
+  }
   // an offer that could never be taken would only tie the stake up until it is cancelled
   if (input.takerBy <= (await nowOf(ctx))) throw new Error("the offer would already be out of time: takerBy is not in the future");
   if (q.datum.terms.maxCourt > BET_MARGIN_MS) {

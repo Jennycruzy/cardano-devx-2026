@@ -80,7 +80,7 @@ async function askOne(rt: Runtime, who: Wallet, kind: Kind, now: number, demo: b
       questionId: id,
       side: sideFor(id),
       stake: pick > cap ? cap : pick,
-      takerBy: eventTime,
+      takerBy: eventTime - rt.ctx.timing.takeLeadMs,
     });
     await rt.send(who, `bet-offer ${id}`, offered);
   }
