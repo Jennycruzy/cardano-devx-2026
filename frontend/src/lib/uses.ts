@@ -1,6 +1,8 @@
-/** What the consumers record names: one question and the contracts run against it. */
+export type UsedQuestion = { id: string; text: string; askTx: string; answerTx?: string; finaliseTx?: string };
+
+/** What the consumers record names: the question each contract read, and the contracts run against them. */
 export type Uses = {
-  question: { id: string; text: string; askTx: string; answerTx?: string; finaliseTx?: string };
+  questions: { vesting: UsedQuestion; protection: UsedQuestion };
   authority: { yes: string; no: string; void: string };
   vestingAddress: string;
   protection: { hash: string; address: string };
@@ -13,7 +15,7 @@ export function parseUses(text: string | undefined): Uses | undefined {
   if (text === undefined) return undefined;
   try {
     const raw = JSON.parse(text) as Partial<Uses>;
-    if (!raw.question || !raw.authority || !raw.vestingAddress || !raw.protection || !raw.steps) return undefined;
+    if (!raw.questions?.vesting || !raw.questions.protection || !raw.authority || !raw.vestingAddress || !raw.protection || !raw.steps) return undefined;
     return { ...(raw as Uses), rejected: raw.rejected ?? [] };
   } catch {
     return undefined;
@@ -31,6 +33,8 @@ export function loadUses(network: string, available: Record<string, string> = fi
 export type Row = { step: string; label: string; hash: string };
 
 const LABELS: Record<string, string> = {
+  "protection-ask": "Ask the question the vaults read",
+  "protection-answer": "Answer it",
   "register-authority": "Register the question's Yes and No credentials",
   "lock-vesting-yes": "Lock funds in the library's vesting contract, released on Yes",
   "lock-vesting-no": "Lock funds in the library's vesting contract, released on No",

@@ -26,10 +26,21 @@
       "reason": "the deadline has not passed"
     }
   ],
-  "question": {
-    "id": "056970e1da4a0a085f613eca92f1f9be225695e47cd01939e9411ab34d876d3e",
-    "text": "Is this protection run still on the preprod network?",
-    "askTx": "d229491099ccb4c5deffbde48118aa82ef4a60cd8d2687732db9b1608d0dd242"
+  "questions": {
+    "vesting": {
+      "id": "ca81705728108bb2e72fcca91c79191c670ca1eb18073d1ae7f0a46adf16085e",
+      "text": "Is the ADA/USD price on CoinGecko at or above 0.1200 USD at 22:49 UTC on 2026-12-11?",
+      "askTx": "3e306f170a7815127c3e570446444b7908829e4b7889c9c70151525702e4c1ee",
+      "answerTx": "fd561f1065224a62b99450396604e0a3accbde37e71387fe60f9137d97e35cd0",
+      "finaliseTx": "2aee6fd717b2b5687dbff29311cff919f6a7623aa829377c898663c462d5ad49"
+    },
+    "protection": {
+      "id": "056970e1da4a0a085f613eca92f1f9be225695e47cd01939e9411ab34d876d3e",
+      "text": "Is this protection run still on the preprod network?",
+      "askTx": "d229491099ccb4c5deffbde48118aa82ef4a60cd8d2687732db9b1608d0dd242",
+      "answerTx": "c31ea020bc9762e3dc9ac29d89bc2a37653fa28073851514192efbc2cf8726ec",
+      "finaliseTx": "e6bfc7557308ee4c659fe7a400e5172584158f0439f433bf57d5bf12f0395de3"
+    }
   },
   "authority": {
     "yes": "1b0ad67d61b1e420cdb876c596107f28f88ae43864d1c3f40a35fb3a",

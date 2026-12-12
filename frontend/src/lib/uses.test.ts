@@ -4,7 +4,7 @@ import { loadUses, parseUses, rowsFor } from "./uses";
 
 const sample = JSON.stringify({
   network: "preprod",
-  question: { id: "aa", text: "Is it?", askTx: "t0" },
+  questions: { vesting: { id: "aa", text: "Is it?", askTx: "t0" }, protection: { id: "bb", text: "Is it still?", askTx: "t9" } },
   authority: { yes: "y", no: "n", void: "v" },
   vestingAddress: "addr_test1v",
   protection: { hash: "h", address: "addr_test1p" },
@@ -14,7 +14,8 @@ const sample = JSON.stringify({
 
 describe("the consumers record", () => {
   it("reads a whole record", () => {
-    expect(parseUses(sample)?.question.id).toBe("aa");
+    expect(parseUses(sample)?.questions.vesting.id).toBe("aa");
+    expect(parseUses(sample)?.questions.protection.id).toBe("bb");
   });
   it("gives nothing for a missing or broken one", () => {
     expect(parseUses(undefined)).toBeUndefined();

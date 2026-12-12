@@ -64,7 +64,7 @@ const claimerAddress = await payerAddress(ctx, claimer);
 
 type Saved = {
   network: string;
-  question?: { id: string; text: string; askTx: string };
+  questions?: { vesting?: { id: string; text: string; askTx: string }; protection?: { id: string; text: string; askTx: string } };
   authority?: { yes: string; no: string; void: string };
   vestingAddress?: string;
   protection?: { hash: string; address: string };
@@ -110,7 +110,7 @@ if (saved.protection !== undefined && saved.protection.hash !== market.script.ha
   delete saved.steps["protection-ask"];
 }
 const now = await chainNow(provider);
-let id = saved.steps["protection-ask"] === undefined ? "" : saved.question?.id ?? "";
+let id = saved.steps["protection-ask"] === undefined ? "" : saved.questions?.protection?.id ?? "";
 if (id === "") {
   const asked = await ask(ctx, asker, {
     text: "Is this protection run still on the preprod network?",
@@ -124,7 +124,7 @@ if (id === "") {
   });
   await send("protection-ask", asked.built, asker);
   id = asked.id;
-  saved.question = { id, text: "Is this protection run still on the preprod network?", askTx: asked.built.txHash };
+  saved.questions = { ...saved.questions, protection: { id, text: "Is this protection run still on the preprod network?", askTx: asked.built.txHash } };
 }
 saved.protection = { hash: market.script.hash, address: market.address };
 save();

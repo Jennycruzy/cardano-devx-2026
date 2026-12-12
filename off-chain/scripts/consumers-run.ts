@@ -64,7 +64,7 @@ const claimerAddress = await payerAddress(ctx, claimer);
 
 type Saved = {
   network: string;
-  question?: { id: string; text: string; askTx: string };
+  questions?: { vesting?: { id: string; text: string; askTx: string }; protection?: { id: string; text: string; askTx: string } };
   authority?: { yes: string; no: string; void: string };
   vestingAddress?: string;
   protection?: { hash: string; address: string };
@@ -102,10 +102,10 @@ const market = protectionMarket(ctx);
 const stage = process.env.STAGE ?? "lock";
 
 if (stage === "lock") {
-  const id = process.env.QUESTION_ID ?? saved.question?.id ?? "";
+  const id = process.env.QUESTION_ID ?? saved.questions?.vesting?.id ?? "";
   if (id === "") throw new Error("QUESTION_ID is required");
   const q = await requireQuestion(ctx, id);
-  saved.question = { id, text: q.datum.question.text, askTx: process.env.ASK_TX ?? saved.question?.askTx ?? "" };
+  saved.questions = { ...saved.questions, vesting: { id, text: q.datum.question.text, askTx: process.env.ASK_TX ?? saved.questions?.vesting?.askTx ?? "" } };
   const auth = authorityScripts(ctx, id);
   saved.authority = { yes: auth.yes.hash, no: auth.no.hash, void: auth.void.hash };
   saved.vestingAddress = vestingAddress(ctx);
@@ -150,7 +150,7 @@ if (stage === "lock") {
 }
 
 if (stage === "unlock") {
-  const id = saved.question?.id ?? "";
+  const id = saved.questions?.vesting?.id ?? "";
   const q = await requireQuestion(ctx, id);
   if (q.datum.state.kind !== "final") throw new Error(`the question is ${q.datum.state.kind}, not settled yet`);
   const verdict = q.datum.state.answer;
