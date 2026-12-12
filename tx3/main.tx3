@@ -823,3 +823,215 @@ tx finalise_by_court_void(
         since_slot: since_slot,
     }
 }
+
+// A disputed question whose poll was closed with no winner, by RejectDraft
+// (the draft never reached the accept threshold). Both bonds go to the sink
+// address, the reward returns to the requester, and the record is Void
+// (Expired). The poll token is burned in the same transaction.
+tx expire_rejected_draft(
+    question_utxo: UtxoRef,
+    poll_utxo: UtxoRef,
+    token_name: Bytes,
+    poll_id: Bytes,
+    evidence_url: Bytes,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::Expire {},
+    }
+
+    input poll {
+        from: Proposal,
+        ref: poll_utxo,
+        datum_is: ProposalDatum,
+        redeemer: ProposalRedeemer::RejectDraft {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    burn {
+        amount: AnyAsset(Proposal, poll_id, 1),
+        redeemer: ProposalTokenRedeemer::BurnProposal {},
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::Void {},
+                evidence_url: evidence_url,
+                how: Resolution::Expired {},
+            },
+            ...current
+        },
+    }
+
+    output to_sink {
+        to: Sink,
+        amount: Ada(2 * current.terms.bond),
+        datum: token_name,
+    }
+
+    output reward_back {
+        to: Requester,
+        amount: Ada(current.question.reward),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas + poll - AnyAsset(Proposal, poll_id, 1) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
+
+// The same, for a poll that reached its tally stage and ended with no winner
+// (a tie, or too few votes): EndProposal with no winner, so no effect script
+// runs.
+tx expire_poll_without_winner(
+    question_utxo: UtxoRef,
+    poll_utxo: UtxoRef,
+    token_name: Bytes,
+    poll_id: Bytes,
+    evidence_url: Bytes,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::Expire {},
+    }
+
+    input poll {
+        from: Proposal,
+        ref: poll_utxo,
+        datum_is: ProposalDatum,
+        redeemer: ProposalRedeemer::EndProposal { winner: MaybeHash::None {}, },
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    burn {
+        amount: AnyAsset(Proposal, poll_id, 1),
+        redeemer: ProposalTokenRedeemer::BurnProposal {},
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::Void {},
+                evidence_url: evidence_url,
+                how: Resolution::Expired {},
+            },
+            ...current
+        },
+    }
+
+    output to_sink {
+        to: Sink,
+        amount: Ada(2 * current.terms.bond),
+        datum: token_name,
+    }
+
+    output reward_back {
+        to: Requester,
+        amount: Ada(current.question.reward),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas + poll - AnyAsset(Proposal, poll_id, 1) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
+
+// The orphan path: the poll was closed on its own, so there is no poll input.
+// Once the answer time plus the window plus two longest courts has passed, any
+// keeper can expire the question. `since_slot` is the slot of that time.
+tx expire_orphan(
+    question_utxo: UtxoRef,
+    token_name: Bytes,
+    evidence_url: Bytes,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::Expire {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::Void {},
+                evidence_url: evidence_url,
+                how: Resolution::Expired {},
+            },
+            ...current
+        },
+    }
+
+    output to_sink {
+        to: Sink,
+        amount: Ada(2 * current.terms.bond),
+        datum: token_name,
+    }
+
+    output reward_back {
+        to: Requester,
+        amount: Ada(current.question.reward),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
