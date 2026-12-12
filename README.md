@@ -181,6 +181,31 @@ A few examples from the table:
 - A challenger cannot reset a wrong answer for free: if the court reaches no result, both bonds go to the sink.
 - A copy of a question datum without the question's token is never accepted in its place.
 
+## What each action costs
+
+Read from the preprod transactions recorded in [`deployments/`](deployments/), through Koios: the size, the fee paid and the execution units the scripts used. A transaction may use up to 14,000,000 memory units, 10,000,000,000 steps and 16,384 bytes. Cancel, expiry and timeout were measured on the validators' tests, in [`spec/costs.md`](spec/costs.md). The dearest step, settling by the court, uses 12% of the memory limit and 6% of the step limit.
+
+| Action | Tx size (bytes) | Fee (ada) | Memory | Steps |
+|---|---|---|---|---|
+| Ask | 1,438 | 0.400 | 524,544 | 194,616,071 |
+| Answer | 1,456 | 0.402 | 546,152 | 196,202,693 |
+| FinaliseUnchallenged | 1,338 | 0.404 | 616,972 | 235,684,767 |
+| Dispute (opens the poll) | 2,389 | 0.693 | 1,427,278 | 519,813,355 |
+| Court: accept draft | 730 | 0.292 | 180,447 | 67,549,063 |
+| Court: vote | 1,183 | 0.427 | 845,211 | 301,352,409 |
+| Court: end voting | 736 | 0.295 | 214,901 | 77,773,375 |
+| Court: tally | 1,034 | 0.427 | 879,931 | 314,707,379 |
+| FinaliseByCourt | 1,664 | 0.634 | 1,621,488 | 587,088,943 |
+| Bet: offer | 405 | 0.173 | 0 | 0 |
+| Bet: take | 5,366 | 0.436 | 524,253 | 194,946,526 |
+| Bet: settle | 5,125 | 0.413 | 380,642 | 145,016,618 |
+| Protection: lock | 480 | 0.177 | 0 | 0 |
+| Protection: settle | 3,942 | 0.358 | 347,587 | 130,384,548 |
+| Authority: register | 3,878 | 0.328 | 30,766 | 8,236,076 |
+| Vesting: claim by answer | 4,077 | 0.356 | 256,281 | 90,471,783 |
+
+Bet, protection and vesting transactions are larger because those scripts are carried inside the transaction; the answer and court scripts are read from reference scripts. The method, the transaction links, the per-script split, the actions measured with `aiken check` instead (cancel, the expiry paths, timeouts, the protection refund) and the size of every validator are in [`spec/costs.md`](spec/costs.md). Run `node off-chain/scripts/costs.mjs` to reproduce the table.
+
 ## How it works
 
 ```
