@@ -14,7 +14,7 @@ Every betting market has to answer one question: who says what happened? If one 
 
 Cardano's betting market has been through this. [DefiLlama records](https://defillama.com/hacks) that Bodega Market lost $3,600 on 14 August 2026, classed as oracle manipulation, with the root cause not disclosed. We do not claim to know how that attack worked. We built the part that was missing from the picture: a result that anyone can challenge, where the person who fakes it loses their bond.
 
-A moment from the app: Ama and Kofi disagree about whether ADA will close above a price at 18:00 UTC on Friday, according to one named source. Ama backs YES with 10 ADA and Kofi takes NO, before 18:00, when bets close. At 18:00 a bot posts "NO" with a 100 ADA bond. The source says YES. Ama locks an equal bond and challenges; the vote goes her way; the bot's bond goes to her, and the bet pays the right side. (A bet can be at most half the question's bond, so Ama's 10 ADA fits under a 100 ADA bond, which allows 50 ADA. Questions asked under today's 5 ADA bond allow bets up to 2.5 ADA; the app shows each question's bond and largest bet.) Nobody had to trust the bot, the app, or us.
+A moment from the app: Ama and Kofi disagree about whether ADA will close above a price at 18:00 UTC on Friday, according to one named source. Ama backs YES with 10 ADA and Kofi takes NO, before 18:00, when bets close. At 18:00 a bot posts "NO" with a 100 ADA bond. The source says YES. Ama locks an equal bond and challenges; the vote goes her way; the bot's bond goes to her, and the bet pays the right side. (A bet can be at most half the question's bond, so Ama's 10 ADA fits under the 100 ADA bond, which allows 50 ADA. The app shows each question's bond and largest bet.) Nobody had to trust the bot, the app, or us.
 
 ## Links
 
@@ -407,14 +407,14 @@ Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.t
 | Term | Value |
 |---|---|
 | Challenge window | 10 minutes |
-| Bond (answer and challenge) | 5 ADA now; 100 ADA for new questions once the proposed change below applies |
+| Bond (answer and challenge) | 100 ADA (5 ADA before 12 December 2026 05:11 UTC; questions keep the bond they were asked under) |
 | Fee on a question | 2% (200 basis points) |
 | Largest bet on a question | 50% of its bond |
 | Record kept on a settled question | 6 ADA |
 | Longest court | 16 minutes (draft 10, voting 3, counting 2, plus one minute) |
 | Bet fee | 1% (100 basis points); a fee under 1.2 ADA is waived |
 | Court thresholds | create 100, cosign 50, accept 100, vote 50, execute 150 (court token units) |
-| Settings apply delay | 24 hours. A change of the bond was proposed in [`2bfb6663e8…58a857`](https://preprod.cardanoscan.io/transaction/2bfb6663e847faa3e3ef084ec1d3b0ee76d54c06014553889d750af62858a857); changes touch new questions only |
+| Settings apply delay | 24 hours; changes touch new questions only. The bond went from 5 to 100 ADA: proposed in [`2bfb6663e8…58a857`](https://preprod.cardanoscan.io/transaction/2bfb6663e847faa3e3ef084ec1d3b0ee76d54c06014553889d750af62858a857), applied in [`0a5bdfdb83…6d55f5`](https://preprod.cardanoscan.io/transaction/0a5bdfdb830be6989dbde1a81ff40251a2e15af4a3af47ee4debdba5d86d55f5). Moving the sink to the address with no spending path was proposed in [`fe506584de…88327b`](https://preprod.cardanoscan.io/transaction/fe506584deeb0fd66592ae969dde8fae852d6e81aa5cea0a9d1596226888327b) and applies after 13 December 2026 10:05 UTC |
 
 ## Limits
 
@@ -422,7 +422,7 @@ Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.t
 - The test token was first held almost entirely by the deployer (949,300 of 1,000,000, 94.93%). Its policy cannot burn, so on 11 December 2026 the deployer sent 919,300 (91.93%) to the address of a script with no spending path, in [`c986085f4b…b6d915`](https://preprod.cardanoscan.io/transaction/c986085f4b88ccc0f1399e38d35ca3597fd5a05f6f5712d893c1296c5bb6d915), and kept 30,000 (3.00%). The faucet holds 47,000 (4.70%). Only tCOURT staked in court stake positions votes. On 11 December 2026 that was 1,100 staked by 3 owners, and the largest owner (the deployer's key) had 700 of it, 63.64%. On 12 December 2026 the operator staked 20,000 more in four positions for its juror, so the deployer's share is now a few percent and the juror's is most of it. [`/app/how`](https://bet.38-49-216-59.sslip.io/app/how) shows the voting weight and the holders live.
 - A vote counts for the amount of tCOURT locked in the voter's stake position, and the option with the most weight wins. The test token comes from the faucet: each address can claim 300 once (24 hours between funding the same address, 5 requests per network address per hour on the hosted app). The faucet gives out at most 1,500 tCOURT a day in all (kept across restarts), reads the caller's address from our own proxy and not from a client-written header, and the operator stakes 20,000 tCOURT for a juror that votes in every court by what the named source shows. A crowd of new wallets can not outvote it in a day, but the juror is one operator's key, so on this test court the operator can decide a court, and a patient attacker could still gather weight over many days. What they could win is limited to that question's bonds and reward, and to the bets on it, each capped at half the bond. See [`SECURITY.md`](SECURITY.md).
 - A bet pays out when someone finalises the question and settles the bet. Both are open to anyone; the hosted keeper does it, and a deadline lets anyone refund a bet if a question never settles.
-- A bet is capped at half the bond of its question (2.5 ADA at today's 5 ADA bond, 50 ADA at 100 ADA), and bets close at the question's event time. Many bets on one question can still add up past the bond. The residual risks are listed in [`spec/bet.md`](spec/bet.md) and [`SECURITY.md`](SECURITY.md).
+- A bet is capped at half the bond of its question (50 ADA at the 100 ADA bond; 2.5 ADA on questions asked under the earlier 5 ADA bond), and bets close at the question's event time. Many bets on one question can still add up past the bond. The residual risks are listed in [`spec/bet.md`](spec/bet.md) and [`SECURITY.md`](SECURITY.md).
 - The ContractsLibrary is beta software (v0.2.0) and has not been audited, and neither has this code.
 
 ## License
