@@ -8,6 +8,8 @@ For reviewers: [JUDGES.md](JUDGES.md) is a 10-minute path, [CLAIMS.md](CLAIMS.md
 
 Two people bet ADA on a public fact. Whoever is wrong pays, and no single key decides who was right. The answer is posted with a bond, anyone can challenge it inside a time window, and a vote of the ContractsLibrary DAO settles a challenge. The bet reads the final answer and pays out by itself.
 
+A question settles in hours, not weeks. On preprod an answer nobody challenges is final 10 minutes after it is posted; a challenged one is settled by the court about 20 minutes after the challenge, and the hosted keeper closes the vote and counts it in the same block with nobody's help. Try it on [/app/replay](https://bet.38-49-216-59.sslip.io/app/replay), and see every court the keeper closed and counted alone in [`deployments/preprod-court-runs.json`](deployments/preprod-court-runs.json).
+
 ## The problem
 
 Every betting market has to answer one question: who says what happened? If one key publishes the result, whoever holds that key decides who gets paid.
@@ -146,6 +148,30 @@ What each browser wallet did in the app:
 | Bet paid by the keeper after a YES answer (2 ADA each side) | 4 ADA to the winner | 4 ADA ([`ea4b684273…dfdb81`](https://preprod.cardanoscan.io/transaction/ea4b68427315000acd72a024774eb2baadbae6ecef25347d35c39ea2a4dfdb81)) | matches |
 | Second bet pair, settled by the keeper | 4 ADA pot to the winner | 4 ADA ([`2c66af5507…27b418`](https://preprod.cardanoscan.io/transaction/2c66af5507c78229dd37a31eca546ca20bf87cb874cd6a0b5cc3d8f19827b418)) | matches |
 
+## The court
+
+**Who holds the voting weight.** Only court token (tCOURT) staked in a court stake position votes. Read from the 33 stake positions on chain on 12 December 2026: 31,100 staked in all, and no one key holds more than 28.94% of it. [/app/how](https://bet.38-49-216-59.sslip.io/app/how) reads the same figures live, with a link for each key.
+
+| Who | Address | Staked weight | Reads |
+|---|---|---|---|
+| Juror 1 | [`addr_test1qzf3l6ln0t…ygpgtf`](https://preprod.cardanoscan.io/address/addr_test1qzf3l6ln0td8xuurez7kzg5rw45gk05jd3q5ma0m9u6lr99at93qmjryhx9x5we40f95azjsszjc8cccvqfmmdjf9p8qygpgtf) | 9,000 (28.94%) | CoinGecko for prices, Koios for blocks |
+| Juror 2 | [`addr_test1qrwt466h5v…dyf4ql`](https://preprod.cardanoscan.io/address/addr_test1qrwt466h5vr5ejjrnksgsgjw863edjgwdxf82nm27rrvxmzf9hwj9wy3nknfc0ejj5nfldeqq2de6d6w77syl50sgqcsdyf4ql) | 9,000 (28.94%) | Kraken for prices, Koios for blocks |
+| Juror 3 | [`addr_test1qz8g8f2p07…2epevl`](https://preprod.cardanoscan.io/address/addr_test1qz8g8f2p07d7rd4yea5dg7sfd6wsz09gyz2ca40y8dvs42jmuedkqgzmy9t7hwfrepljqakxjutvcrnelgw477fs9uzq2epevl) | 9,000 (28.94%) | CoinGecko and Kraken for prices (votes VOID when they disagree), Koios for blocks |
+| The deployer's key | [`addr_test1qr8gpqrrp0…4lcafq`](https://preprod.cardanoscan.io/address/addr_test1qr8gpqrrp0zazzuvch2zc08j7r3zf72mneg8xle7utcp6xw4jax3yle2zh8m8sy6437vn57ck0z9syhafz8femyex8cs4lcafq) | 700 (2.25%) | Votes by hand |
+| Ten other wallets: faucet users and the two test challengers | [stake script](https://preprod.cardanoscan.io/address/addr_test1wp4mw622kt2rg765dxzwue429nm7xprzya77vmt39q0mglqzg538h) | 100 to 600 each, 3,400 in all | Their own judgement |
+
+The three jurors are run by the operator, each on its own key, and each votes in every court by what its own sources show ([`deployments/preprod-court-juror.json`](deployments/preprod-court-juror.json)). Of the 60,700 tCOURT that can still move, the faucet holds 17,300 (28.50%), the most of any one key; if it staked all of it, it would hold 35.74% of the weight. The other 939,300 sit at an address with no spending path.
+
+**Courts the keeper closed and counted alone** ([`deployments/preprod-court-runs.json`](deployments/preprod-court-runs.json)). In each, a demo bot posted a wrong answer, a separate wallet challenged it and voted for what the source shows, and the hosted keeper did everything else: it closed the vote and counted it in one block, then settled the question.
+
+| Voting ended (UTC) | Closed and counted, same block | Count window ended | Settled | Paid to the challenger |
+|---|---|---|---|---|
+| 21:25:23 | 21:25:45: [close `0b79f2a114`](https://preprod.cardanoscan.io/transaction/0b79f2a1144aece64fbd9d949655a5288fd35e34722cfae8f3e4e3c83168b48a), [count `bb7f7c4b26`](https://preprod.cardanoscan.io/transaction/bb7f7c4b269f02fb6ab4da200a90f0a82cbd8c49a27002a8c902075b75d6d62b) | 21:27:23 | 21:29:15: [`31e66c212a`](https://preprod.cardanoscan.io/transaction/31e66c212ac5468f9d677a4ca8b827df8fc31d6455bd93559fcaae761241f322) | 258.8 ADA |
+| 21:26:42 | 21:27:31: [close `820ba6f6d8`](https://preprod.cardanoscan.io/transaction/820ba6f6d8352bcf375e4377fcd08c68ee456834f099854df70a68b5a129e680), [count `741b103728`](https://preprod.cardanoscan.io/transaction/741b10372801a30437cd19321022b465ced41501c5f1f7a050e84bc88a44ad81) | 21:28:42 | 21:30:25: [`0ed9ad5bce`](https://preprod.cardanoscan.io/transaction/0ed9ad5bceba79a18151939c4691e0596fa828a7b98b094591df1791516f8044) | 258.8 ADA |
+| 21:58:30 | 21:58:41: [close `e38c6f16a8`](https://preprod.cardanoscan.io/transaction/e38c6f16a881c7901ab8de72339da542bad4e97a601bdcf13f887ac593b78bb3), [count `32f310aa6a`](https://preprod.cardanoscan.io/transaction/32f310aa6ab5e6f6457d01695ed8495e5e43d6d52ce5424014c1209badbeb983) | 22:00:30 | 22:02:36: [`62005974c4`](https://preprod.cardanoscan.io/transaction/62005974c4e34ad0247f24d151e378c88174d1cb63a75f00d6eb1468daa5e0f3) | 258.8 ADA |
+
+The third court was voted on by the three juror keys, each with its own price source; the first two came before the split, with one juror key.
+
 ## Why this works the way it does on Cardano
 
 - A settled answer is a UTxO that holds a unique token and is never spent again. A bet reads it as a reference input, so reading costs nothing, locks nothing and cannot be raced by other readers.
@@ -176,12 +202,12 @@ Run against the current main branch. The CI run on the same commit passed, inclu
 | Suite | Result |
 |---|---|
 | Aiken (`aiken check`, zero warnings) | 2,887 checks, 0 errors. 511 test functions, 24 of them property tests that run many generated cases |
-| Off-chain builders and protocol on a simulated chain | 91 tests passed |
-| Devnet end-to-end on Yaci (runs in CI, 18 scenarios) | 18 passed in CI. Dispute and court verdict for YES, NO and VOID; no votes; draft never accepted; poll closed by a stranger; unchallenged payout; cancel; fake polls and copies of a question; court token cap; court settings immutable; fields at their size limits; bets on a court verdict, on a void question and on an unchallenged answer; authority credential; Settings changes |
-| Frontend (Vitest) | 89 tests passed |
-| Keeper and demo bots (Vitest) | 90 tests passed |
+| Off-chain builders and protocol on a simulated chain | 100 tests passed |
+| Devnet end-to-end on Yaci (runs in CI, 19 scenarios) | 19 passed in CI. Dispute and court verdict for YES, NO and VOID; the vote closed and counted in one block, the count sent before the closing is in a block; no votes; draft never accepted; poll closed by a stranger; unchallenged payout; cancel; fake polls and copies of a question; court token cap; court settings immutable; fields at their size limits; bets on a court verdict, on a void question and on an unchallenged answer; authority credential; Settings changes |
+| Frontend (Vitest) | 101 tests passed |
+| Keeper and demo bots (Vitest) | 102 tests passed |
 
-Payouts on preprod match the terms to the lovelace (table above). Of the 18 devnet scenarios, "fields at their size limits" builds a transaction with every text field at its maximum and checks it fits.
+Payouts on preprod match the terms to the lovelace (table above). Of the 19 devnet scenarios, "fields at their size limits" builds a transaction with every text field at its maximum and checks it fits.
 
 ## Safe by design
 
