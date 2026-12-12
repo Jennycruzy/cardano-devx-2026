@@ -89,6 +89,87 @@ type Action {
     Expire,
 }
 
+// --- The court: the library's DAO. Its datums and redeemers, as the library encodes them.
+
+type Credential {
+    VerificationKey { hash: Bytes, },
+    Script { hash: Bytes, },
+}
+
+type MaybeCredential {
+    Some { value: Credential, },
+    None,
+}
+
+type Lock {
+    proposal_id: Bytes,
+    unlock_time: Int,
+    stake: Int,
+}
+
+type StakePositionDatum {
+    owner: Credential,
+    delegatee: MaybeCredential,
+    locks: List<Lock>,
+}
+
+type StakeRedeemer {
+    Deposit,
+    DelegateTo { delegatee: MaybeCredential, },
+    Withdraw { amount: Int, },
+    ClosePosition,
+    CreateProposal,
+    CosignProposal { proposal_id: Bytes, },
+    VoteProposal { proposal_id: Bytes, voted_option: Int, },
+}
+
+type Thresholds {
+    create: Int,
+    cosign: Int,
+    accept: Int,
+    vote: Int,
+    execute: Int,
+}
+
+type TimingConfig {
+    draft_length: Int,
+    voting_length: Int,
+    tally_length: Int,
+}
+
+type ProposalStatus {
+    Draft { cosigning_stake: Int, },
+    Voting,
+    Tally { votes: List<Int>, },
+}
+
+type ProposalDatum {
+    thresholds: Thresholds,
+    timing_config: TimingConfig,
+    start_time: Int,
+    status: ProposalStatus,
+    results: List<Bytes>,
+}
+
+type ProposalTokenRedeemer {
+    MintProposal { results: List<Bytes>, out_idx: Int, },
+    BurnProposal,
+}
+
+type MaybeHash {
+    Some { value: Bytes, },
+    None,
+}
+
+type ProposalRedeemer {
+    Cosign,
+    AcceptDraft,
+    RejectDraft,
+    EndVotingStage,
+    TallyVotes,
+    EndProposal { winner: MaybeHash, },
+}
+
 type MintAction {
     Ask { seed_ref: UtxoRef, },
     Burn,
@@ -96,7 +177,32 @@ type MintAction {
 
 env {
     settings_ref: UtxoRef,
-    answer_ref: UtxoRef,
+    court_settings_ref: UtxoRef,
+}
+
+policy Stake {
+    hash: 0x6bb7694ab2d4347b546984ee66aa2cf7e30462277de66d71281fb47c,
+    ref: 0xcf331dc82b317e3d580e7c8daa4be3035e104564e7fcd8ac4221d6b9d1292a5b#0,
+}
+
+policy Proposal {
+    hash: 0xe51708a94c727cde059b1d2f7499dba22290c4cfb8c174ccbc1d906e,
+    ref: 0xcf331dc82b317e3d580e7c8daa4be3035e104564e7fcd8ac4221d6b9d1292a5b#1,
+}
+
+policy EffectYes {
+    hash: 0x7ed6e4467bdf975aee55ba7cdf03664788c9259ed5d84a91aa3c0078,
+    ref: 0x42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528#0,
+}
+
+policy EffectNo {
+    hash: 0xaf4c7f93c80e52471e97f1e58056ac1867e3a3128ebd290b852e39f1,
+    ref: 0x42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528#1,
+}
+
+policy EffectVoid {
+    hash: 0x713d40660a7119843310f93efb491ffe6cee49c01cf1f84bc267b23d,
+    ref: 0x42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528#2,
 }
 
 policy Answer {
@@ -264,6 +370,125 @@ tx answer(
     output {
         to: Answerer,
         amount: bond_funds - Ada(current.terms.bond) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+        until_slot: until_slot,
+    }
+}
+
+// Challenge an answer: add an equal bond and open a court poll in the same
+// transaction. The disputer spends a stake position of their own that holds
+// the create threshold, and mints one poll token through the court's proposal
+// script. `locks` is the position's lock list with the new draft lock first.
+// The poll starts at the upper bound of the validity range.
+tx dispute(
+    question_utxo: UtxoRef,
+    stake_utxo: UtxoRef,
+    poll_id: Bytes,
+    answer: Verdict,
+    answered_at: Int,
+    evidence_url: Bytes,
+    locks: List<Lock>,
+    thresholds: Thresholds,
+    timing: TimingConfig,
+    cosigning_stake: Int,
+    since_slot: Int,
+    until_slot: Int,
+) {
+    reference court_settings {
+        ref: court_settings_ref,
+    }
+
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::Dispute {},
+    }
+
+    input position {
+        from: Stake,
+        ref: stake_utxo,
+        datum_is: StakePositionDatum,
+        redeemer: StakeRedeemer::CreateProposal {},
+    }
+
+    input bond_funds {
+        from: Disputer,
+        min_amount: Ada(current.terms.bond) + min_utxo(poll) + fees,
+    }
+
+    collateral {
+        from: Disputer,
+        min_amount: fees,
+    }
+
+    mint {
+        amount: AnyAsset(Proposal, poll_id, 1),
+        redeemer: ProposalTokenRedeemer::MintProposal {
+            results: [
+                current.terms.effect_yes,
+                current.terms.effect_no,
+                current.terms.effect_void,
+            ],
+            out_idx: poll,
+        },
+    }
+
+    // The question continues as Disputed, with the poll token's name recorded.
+    // The answer, answer time and evidence are copied from the Answered state;
+    // a template cannot read the fields of a variant case, so the caller passes
+    // them in (the answerer is the `Answerer` party).
+    output {
+        to: Answer,
+        amount: current + Ada(current.terms.bond),
+        datum: AnswerDatum {
+            state: State::Disputed {
+                answer: answer,
+                answerer: Answerer,
+                disputer: Disputer,
+                at: answered_at,
+                evidence_url: evidence_url,
+                proposal_id: poll_id,
+            },
+            ...current
+        },
+    }
+
+    output poll {
+        to: Proposal,
+        amount: AnyAsset(Proposal, poll_id, 1) + min_utxo(poll),
+        datum: ProposalDatum {
+            thresholds: thresholds,
+            timing_config: timing,
+            start_time: slot_to_time(until_slot),
+            status: ProposalStatus::Draft { cosigning_stake: cosigning_stake, },
+            results: [
+                current.terms.effect_yes,
+                current.terms.effect_no,
+                current.terms.effect_void,
+            ],
+        },
+    }
+
+    output {
+        to: Stake,
+        amount: position,
+        datum: StakePositionDatum {
+            locks: locks,
+            ...position
+        },
+    }
+
+    output {
+        to: Disputer,
+        amount: bond_funds - Ada(current.terms.bond) - min_utxo(poll) - fees,
+    }
+
+    signers {
+        Disputer,
     }
 
     validity {
