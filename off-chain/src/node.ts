@@ -41,9 +41,29 @@ export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosChain;
  * (the latest block and a token's mint and burn history) are answered from Koios's asset history,
  * in the shape Yaci Store lists it.
  */
+type RetryConfig = { headers?: unknown; __tries?: number } & Record<string, unknown>;
+type RetryingAxios = {
+  interceptors: { response: { use(ok: undefined, fail: (error: { config?: RetryConfig; response?: { status?: number } }) => Promise<unknown>): void } };
+  request(config: RetryConfig): Promise<unknown>;
+};
+
 export class KoiosChain extends KoiosProvider {
   constructor(network: "preprod" | "preview" | "mainnet", token = process.env.KOIOS_TOKEN ?? "") {
     super(network === "mainnet" ? "api" : network, token);
+    // a refused request (the token's request limit, or a busy server) is sent again a few times; on a refusal for the
+    // limit, the retry goes without the token, under the public tier's own limit, so the keeper never stops on one cap
+    const api = (this as unknown as { _axiosInstance: RetryingAxios })._axiosInstance;
+    api.interceptors.response.use(undefined, async (error: { config?: RetryConfig; response?: { status?: number } }) => {
+      const config = error.config;
+      const status = error.response?.status ?? 0;
+      if (config === undefined || !(status === 429 || status >= 500)) throw error;
+      const tries = (config.__tries ?? 0) + 1;
+      if (tries > 3) throw error;
+      await new Promise((r) => setTimeout(r, 800 * tries));
+      const headers = { ...(config.headers ?? {}) } as Record<string, unknown>;
+      if (status === 429 && tries === 1) headers.Authorization = false;
+      return api.request({ ...config, headers, __tries: tries });
+    });
     if (token !== "") return;
     // the key-less public API: an empty bearer token would be refused
     const http = (this as unknown as { _axiosInstance: { defaults: { headers: Record<string, unknown> } } })._axiosInstance;

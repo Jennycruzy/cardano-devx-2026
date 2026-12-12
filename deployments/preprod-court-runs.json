@@ -1,0 +1,77 @@
+{
+  "network": "preprod",
+  "runs": [
+    {
+      "question": {
+        "id": "f98e8e5d216bb2682f2476ce5b07a521d60306965983c85f7ba5453f3f57aa26",
+        "text": "Demo: faked result — Was Cardano preprod block 5521854 created at or before 20:59 UTC on 2026-12-12?",
+        "answered": "yes",
+        "sourceShows": "no"
+      },
+      "challenger": "addr_test1qz03h8ey5fxp2lafxztfdwkd69vkrat644kauhqhqxukskt5vaqw2ug27jm6kwe6zq9rdxctklt4unummd57lummkerq80g4xu",
+      "transactions": {
+        "answer": "23c92fa0dc49c0e1a51a188ed89567e84fa215e93f84e8fe64251e07f50be198",
+        "challenge": "4f06d5dbc506ebc09794fab16e0f7f34dcfe39027b36e88e902e5191ad6f5973",
+        "openTheVote": "aec590c341a0b353c52e0ae00135a526b9fd65b613c44040e80d1283ce0b6ab5",
+        "challengerVote": "c393644eecbf15f18df50005beea8585630c460079e084279f12465346864194",
+        "otherVotes": [
+          "ee3981b322adcafc120151a8c26908b4cdb5c4e55c0620840ae8aca14c246936"
+        ],
+        "closeTheVote": "0b79f2a1144aece64fbd9d949655a5288fd35e34722cfae8f3e4e3c83168b48a",
+        "count": [
+          "bb7f7c4b269f02fb6ab4da200a90f0a82cbd8c49a27002a8c902075b75d6d62b"
+        ],
+        "settle": "31e66c212ac5468f9d677a4ca8b827df8fc31d6455bd93559fcaae761241f322"
+      },
+      "times": {
+        "votingEnd": "2026-12-12T21:25:23.000Z",
+        "closedInBlockAt": "2026-12-12T21:25:45.000Z",
+        "countedInBlockAt": [
+          "2026-12-12T21:25:45.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-12T21:27:23.000Z",
+        "settledInBlockAt": "2026-12-12T21:29:15.000Z"
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA"
+    },
+    {
+      "question": {
+        "id": "3f5feb2201e8a2e78fdddf4e21c9e2946ad99bd07119a653b4590c478c5321b9",
+        "text": "Demo: faked result — Was Cardano preprod block 5521874 created at or before 21:07 UTC on 2026-12-12?",
+        "answered": "yes",
+        "sourceShows": "no"
+      },
+      "challenger": "addr_test1qq5kczr4reaxpv9mzyz8dn9s66huv9k82gqe5lfl90xzguv3ma64ypqu0ue3g6x03rr46hrtrc0mt0k3ddnjat9sfrzqs8hd8a",
+      "transactions": {
+        "answer": "a5bfd5908ea24690d5fa5f9e691f3ba063e86b10e07b0701602abdddb041a62d",
+        "challenge": "0f5d34bb992a39c81aaf50dcd97820c6657f7c4b8efa11f8edbd1eac89d65dfc",
+        "openTheVote": "20fc6f7bda929a0b7936ce149972648795cc13813abc5a9fc3b9c3ba40b8ea28",
+        "challengerVote": "a9a9f2bc534baae0bc3fe6bd4c9b8ffff16aee8c968c17de60b7698c618b17ea",
+        "otherVotes": [
+          "0785f0078d3e909701dc5f66b9a558f2ffa413e23759730b40fd4c8187a4d28d"
+        ],
+        "closeTheVote": "820ba6f6d8352bcf375e4377fcd08c68ee456834f099854df70a68b5a129e680",
+        "count": [
+          "741b10372801a30437cd19321022b465ced41501c5f1f7a050e84bc88a44ad81"
+        ],
+        "settle": "0ed9ad5bceba79a18151939c4691e0596fa828a7b98b094591df1791516f8044"
+      },
+      "times": {
+        "votingEnd": "2026-12-12T21:26:42.000Z",
+        "closedInBlockAt": "2026-12-12T21:27:31.000Z",
+        "countedInBlockAt": [
+          "2026-12-12T21:27:31.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-12T21:28:42.000Z",
+        "settledInBlockAt": "2026-12-12T21:30:25.000Z"
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA"
+    }
+  ]
+}

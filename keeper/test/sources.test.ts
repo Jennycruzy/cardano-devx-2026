@@ -109,3 +109,16 @@ describe("the live readers", () => {
     expect(await sources.blockfrostBlock(9)).toBe("missing");
   });
 });
+
+describe("a Koios token over its limit", () => {
+  it("is dropped for a retry on the public tier", async () => {
+    const calls: (string | undefined)[] = [];
+    const fetch: Fetch = async (_url, init) => {
+      calls.push(init?.headers?.authorization);
+      if (init?.headers?.authorization) return { ok: false, status: 429, json: async () => "Exceeded Tier Limit" };
+      return { ok: true, status: 200, json: async () => [{ block_no: 42 }] };
+    };
+    expect(await liveSources({ network: "preprod", koiosToken: "t", fetch }).koiosTip()).toBe(42);
+    expect(calls).toEqual(["Bearer t", undefined]);
+  });
+});

@@ -75,7 +75,9 @@ export function liveSources(
   const blockfrost = `https://cardano-${options.network}.blockfrost.io/api/v0`;
   const json = async (url: string, headers?: Record<string, string>) => {
     try {
-      const res = await get(url, headers ? { headers } : undefined);
+      let res = await get(url, headers ? { headers } : undefined);
+      // over the token's request limit: the public tier still answers, under its own limit
+      if (res.status === 429 && headers?.authorization !== undefined) res = await get(url);
       return res.ok || res.status === 404 ? { status: res.status, body: await res.json().catch(() => undefined) } : undefined;
     } catch {
       return undefined;
@@ -122,3 +124,4 @@ export function liveSources(
     },
   };
 }
+

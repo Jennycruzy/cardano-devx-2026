@@ -66,9 +66,11 @@ class GoneError extends Error {}
 /** The question's poll, when the question is still disputed and its poll is in `stage`. */
 async function disputedPoll(rt: Runtime, id: string, stage: "Draft" | "Voting" | "Tally"): Promise<Poll> {
   const q = (await listQuestions(rt.ctx)).find((x) => x.id === id);
-  if (q === undefined || q.datum.state.kind !== "disputed") throw new GoneError("the question is no longer disputed");
+  // a question missing from one answer of the API is no proof it is gone: a busy API can answer short; look again
+  if (q === undefined) throw new Error("the question is not in this answer from the chain API");
+  if (q.datum.state.kind !== "disputed") throw new GoneError("the question is no longer disputed");
   const poll = await findPoll(rt.ctx, q.datum.state.proposalId);
-  if (poll === undefined) throw new GoneError("the poll is gone");
+  if (poll === undefined) throw new Error("the poll is not in this answer from the chain API");
   // someone else may have taken this step already; then there is nothing left to try
   if (poll.datum.status.kind !== stage) throw new GoneError(`the poll is already in ${poll.datum.status.kind}`);
   return poll;
@@ -134,12 +136,18 @@ async function courtCount(rt: Runtime, kind: "end-voting" | "tally", id: string,
   const { landed, votes, tipAtSend } = await closeThenCount(
     from,
     tallyEnd,
-    async () => {
-      // read again: a visitor may have closed it while the keeper waited
-      const now = await disputedPoll(rt, id, "Voting");
-      const votes = await findVotes(ctx, now.id);
-      return { txs: await closeAndCount(ctx, who.wallet, now, votes, from), votes: votes.length };
-    },
+    () =>
+      // nothing is sent yet, so a failed read or build is simply tried again while there is time
+      retryUntil(
+        async () => {
+          // read again: a visitor may have closed it while the keeper waited
+          const now = await disputedPoll(rt, id, "Voting");
+          const votes = await findVotes(ctx, now.id);
+          return { txs: await closeAndCount(ctx, who.wallet, now, votes, from), votes: votes.length };
+        },
+        tallyEnd,
+        { now: () => chainNow(ctx.fetcher), everyMs: 2_000, log: (l) => log(`end-voting ${id}: ${l}`), fatal: (e) => e instanceof GoneError },
+      ),
     deps,
   );
   log(`court ${id}: closed and counted ${votes} vote(s); sent when the latest block was ${iso(tipAtSend)}, in a block by ${iso(landed.at(-1)!.seenBy)}`);
