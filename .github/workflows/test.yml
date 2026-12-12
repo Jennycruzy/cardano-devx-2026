@@ -49,7 +49,7 @@ jobs:
         run: |
           git diff --exit-code ../blueprint/plutus.json
           npm run bundle-blueprint
-          grep -q 'protection.protection.spend' off-chain/src/blueprint.generated.ts
+          grep -q 'protection.protection.spend' src/blueprint.generated.ts
         working-directory: off-chain
 
       - name: Test
