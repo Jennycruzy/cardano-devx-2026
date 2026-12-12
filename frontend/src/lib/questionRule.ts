@@ -113,7 +113,7 @@ export const TEMPLATES: { label: string; make: (now: number) => QuestionForm }[]
   {
     label: "ADA price",
     make: (now) => ({
-      text: "Is the ADA/USD price on CoinGecko above 0.50 at the time below?",
+      text: `Is the ADA/USD price on CoinGecko at or above 0.1200 USD at ${fmtUtc(now + 24 * 3600_000).slice(11)} UTC on ${fmtUtc(now + 24 * 3600_000).slice(0, 10)}?`,
       source: "https://www.coingecko.com/en/coins/cardano",
       fallbackSource: "https://www.kraken.com/prices/cardano",
       eventTimeUtc: fmtUtc(now + 24 * 3600_000),
@@ -123,7 +123,7 @@ export const TEMPLATES: { label: string; make: (now: number) => QuestionForm }[]
   {
     label: "Block height",
     make: (now) => ({
-      text: "Is the Cardano preprod block height above 4,000,000 at the time below?",
+      text: `Is the Cardano preprod block height at or above 4,000,000 at ${fmtUtc(now + 24 * 3600_000).slice(11)} UTC on ${fmtUtc(now + 24 * 3600_000).slice(0, 10)}?`,
       source: "https://preprod.cardanoscan.io",
       fallbackSource: "https://preprod.cexplorer.io",
       eventTimeUtc: fmtUtc(now + 24 * 3600_000),

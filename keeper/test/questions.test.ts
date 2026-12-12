@@ -26,7 +26,7 @@ describe("the questions written by the bots", () => {
     expect(price.source).toContain("fallback: https://www.kraken.com");
     expect(price.voidRule).toMatch(/unavailable/);
     const block = formFor({ kind: "block", height: 5_515_100, eventTime: EVENT }, NOW);
-    expect(block.source).toBe("https://preprod.koios.rest | fallback: Blockfrost");
+    expect(block.source).toBe("https://preprod.koios.rest/api/v1/blocks?block_height=eq.5515100 | fallback: Blockfrost");
   });
 
   it("hold no opinion word", () => {

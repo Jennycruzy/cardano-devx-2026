@@ -51,18 +51,19 @@ const PRICE_SOURCES = {
   fallbackSource: "https://www.kraken.com/prices/cardano",
   voidRule: "Void if CoinGecko and Kraken are unavailable or differ by more than 1% at that time.",
 };
-const BLOCK_SOURCES = {
-  source: "https://preprod.koios.rest",
+/** A page that shows the exact block, so a reader can check its time in one click. */
+const blockSources = (height: number) => ({
+  source: `https://preprod.koios.rest/api/v1/blocks?block_height=eq.${height}`,
   fallbackSource: "Blockfrost",
   voidRule: "Void if Koios and Blockfrost are unavailable or disagree about the block at that time.",
-};
+});
 
 export type Asked = { text: string; source: string; voidRule: string; eventTime: number };
 
 /** The form of a question, checked against the rule. `lead` is how far ahead the rule is checked from. */
 export function formFor(kind: Kind, now: number, demo = false): Asked {
   const text = (demo ? DEMO_PREFIX : "") + (kind.kind === "price" ? priceText(kind.threshold, kind.eventTime) : blockText(kind.height, kind.eventTime));
-  const sources = kind.kind === "price" ? PRICE_SOURCES : BLOCK_SOURCES;
+  const sources = kind.kind === "price" ? PRICE_SOURCES : blockSources(kind.height);
   const form: QuestionForm = { text, ...sources, eventTimeUtc: fmtUtc(kind.eventTime) };
   const checked = checkQuestion(form, now);
   if (!checked.ok) throw new Error(`the question breaks the question rule: ${JSON.stringify(checked.errors)}`);

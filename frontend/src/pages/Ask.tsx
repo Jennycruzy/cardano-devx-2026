@@ -57,7 +57,7 @@ export default function Ask() {
         ))}
       </div>
       <div className="panel">
-        {field("text", "The question", "A yes or no question with a number to check. Opinion words like good, best or likely are refused.", true, "Is the ADA/USD price on CoinGecko above 0.50 at the time below?")}
+        {field("text", "The question", "A yes or no question with a number to check. Opinion words like good, best or likely are refused.", true, "Is the ADA/USD price on CoinGecko at or above 0.1200 USD at 14:00 UTC on 2026-12-20?")}
         {field("source", "One named source", "A link to the exact page, or a known source such as CoinGecko or Cardanoscan. Posts and news are not accepted: they can be edited or deleted.", false, "https://www.coingecko.com/en/coins/cardano")}
         {field("fallbackSource", "A fallback source", "Used if the first is unavailable. It must be a different source.", false, "https://www.kraken.com/prices/cardano")}
         {field("eventTimeUtc", "The exact time, in UTC", `Like ${fmtUtc(Date.now() + 86_400_000)}. At least 10 minutes from now.`, false, fmtUtc(Date.now() + 86_400_000))}
