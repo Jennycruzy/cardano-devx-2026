@@ -16,6 +16,7 @@ export const chipKind = (phase: Phase) =>
 
 /** Remaining time uses the wall clock; the chain time can lag a minute behind it. */
 export function QuestionCard({ q, snapshot, now }: { q: QuestionUtxo; snapshot: Snapshot; now: number }) {
+  const lead = 600_000; // the app's offer lead (the SDK's public timing)
   const poll = pollOf(snapshot, q);
   const phase = phaseOf(q.datum, poll, snapshot.chainTime);
   const dl = deadlineOf(q.datum, poll, phase);
@@ -29,6 +30,9 @@ export function QuestionCard({ q, snapshot, now }: { q: QuestionUtxo; snapshot: 
   const no = side("no");
   const matched = betsOn(snapshot, q.id).filter((b) => b.datum.kind === "matched").length;
   const s = q.datum.state;
+  // offers close ten minutes before the event, and only an open question takes bets
+  const closed = s.kind !== "open" || now >= q.datum.question.eventTime - lead;
+  const none = closed ? "betting closed" : "no offers";
   return (
     <Link to={`/app/q/${q.id}`} className="card">
       <div className="head">
@@ -41,8 +45,8 @@ export function QuestionCard({ q, snapshot, now }: { q: QuestionUtxo; snapshot: 
         {dl && <span className="small muted">{dl.label}</span>}
       </div>
       <div className="sides">
-        <div className="side yes">YES <small>{yes.n > 0 ? `${yes.n} open, up to ${ada(yes.best)}` : "no offers"}</small></div>
-        <div className="side no">NO <small>{no.n > 0 ? `${no.n} open, up to ${ada(no.best)}` : "no offers"}</small></div>
+        <div className="side yes">YES <small>{yes.n > 0 ? `${yes.n} open, up to ${ada(yes.best)}` : none}</small></div>
+        <div className="side no">NO <small>{no.n > 0 ? `${no.n} open, up to ${ada(no.best)}` : none}</small></div>
       </div>
       <div className="meta">
         <span>Bond {ada(q.datum.terms.bond)}</span>

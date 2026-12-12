@@ -10,7 +10,7 @@ export type AskPlan = {
   leadsMin: number[];
 };
 
-export const DEFAULT_PLAN: AskPlan = { everyMs: 2 * 60 * MINUTE, leadsMin: [30, 60, 90] };
+export const DEFAULT_PLAN: AskPlan = { everyMs: 2 * 60 * MINUTE, leadsMin: [150, 210, 270] };
 
 /**
  * Whether a new batch is due. The last batch is known from the chain by the
@@ -28,9 +28,9 @@ export function batchTimes(now: number, plan: AskPlan = DEFAULT_PLAN): number[] 
   return plan.leadsMin.map((m) => Math.ceil((now + m * MINUTE) / MINUTE) * MINUTE);
 }
 
-/** The first moment bets can be taken: an hour before the event, but never in the past. */
-export function cancelByFor(now: number, eventTime: number, beforeMs = 60 * MINUTE): number {
-  return Math.min(eventTime, Math.max(now, eventTime - beforeMs));
+/** The first moment bets can be taken: a quarter of an hour after the question is asked, never after the event. */
+export function cancelByFor(now: number, eventTime: number, afterMs = 15 * MINUTE): number {
+  return Math.min(eventTime, now + afterMs);
 }
 
 /**

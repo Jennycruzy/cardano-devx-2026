@@ -22,20 +22,25 @@ export default function Board() {
       <div className="row spread">
         <div>
           <h1>Questions</h1>
-          <p className="muted">Back a side with equal stakes. The answer is posted with a bond and anyone can challenge it. A bet can be as large as half the question's bond, and bets close when the event time comes.</p>
+          <p className="muted">Back a side with equal stakes. The answer is posted with a bond and anyone can challenge it. A bet can be as large as half the question's bond, and offers close 10 minutes before the event time.</p>
         </div>
         <Link className="btn dark" to="/app/ask">Ask a question</Link>
       </div>
       <Gate>
         {({ snapshot, now }) => {
           const live = liveQuestions(snapshot);
-          const rows = (filter === "settled" ? settledQuestions(snapshot).filter((q) => !isTestRun(q.datum.question.text)) : live).filter((q) => {
+          const rows0 = (filter === "settled" ? settledQuestions(snapshot).filter((q) => !isTestRun(q.datum.question.text)) : live).filter((q) => {
             if (filter === "all" || filter === "settled") return true;
             const ph = phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime);
             if (filter === "answer") return ph === "answerable" || ph === "waiting";
             if (filter === "challenge") return ph === "challengeable" || ph === "closable";
             return ph.startsWith("court");
           });
+          // real questions first; labelled demo fakes (for the replay page) fill in at most a third of the cards
+          const isDemoQ = (q: (typeof rows0)[number]) => q.datum.question.text.startsWith("Demo:");
+          const real = rows0.filter((q) => !isDemoQ(q));
+          const demo = filter === "settled" ? [] : rows0.filter(isDemoQ).slice(0, Math.max(1, Math.floor(real.length / 2)));
+          const rows = filter === "settled" ? rows0 : [...real, ...demo];
           return (
             <>
               <div className="filters" role="tablist">

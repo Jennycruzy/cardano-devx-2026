@@ -10,7 +10,7 @@ describe("the configuration", () => {
     expect(c.tickMs).toBe(60_000);
     expect(c.rewardLovelace).toBe(60_000_000n);
     expect(c.betStakesLovelace).toEqual([10_000_000n, 15_000_000n, 20_000_000n, 25_000_000n]);
-    expect(c.plan.leadsMin).toEqual([30, 60, 90]);
+    expect(c.plan.leadsMin).toEqual([150, 210, 270]);
     expect(c.mnemonics.asker).toBeUndefined();
   });
 

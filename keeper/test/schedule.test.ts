@@ -11,7 +11,7 @@ describe("the question batches", () => {
 
   it("waits two hours from the last batch, which is known by its latest event", () => {
     const madeAt = T;
-    const latestEvent = madeAt + 90 * MINUTE;
+    const latestEvent = madeAt + 270 * MINUTE;
     expect(batchDue(madeAt + 119 * MINUTE, latestEvent)).toBe(false);
     expect(batchDue(madeAt + 120 * MINUTE, latestEvent)).toBe(true);
   });
@@ -23,16 +23,16 @@ describe("the question batches", () => {
 
   it("puts each question 30, 60 and 90 minutes ahead on a whole minute", () => {
     const times = batchTimes(T + 17_000);
-    expect(times).toEqual([30, 60, 90].map((m) => Math.ceil((T + 17_000 + m * MINUTE) / MINUTE) * MINUTE));
+    expect(times).toEqual([150, 210, 270].map((m) => Math.ceil((T + 17_000 + m * MINUTE) / MINUTE) * MINUTE));
     for (const t of times) expect(t % MINUTE).toBe(0);
-    expect(DEFAULT_PLAN.leadsMin).toEqual([30, 60, 90]);
+    expect(DEFAULT_PLAN.leadsMin).toEqual([150, 210, 270]);
   });
 });
 
 describe("bets opening", () => {
-  it("opens an hour before the event, but never in the past", () => {
-    expect(cancelByFor(T, T + 90 * MINUTE)).toBe(T + 30 * MINUTE);
-    expect(cancelByFor(T, T + 30 * MINUTE)).toBe(T);
+  it("opens a quarter of an hour after the question is asked, so bets stay open for hours", () => {
+    expect(cancelByFor(T, T + 240 * MINUTE)).toBe(T + 15 * MINUTE);
+    expect(cancelByFor(T, T + 10 * MINUTE)).toBe(T + 10 * MINUTE);
   });
 
   it("never opens after the event", () => {
