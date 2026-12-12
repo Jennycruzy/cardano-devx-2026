@@ -56,6 +56,6 @@ tested transaction builders are the ones in `off-chain/`.
 - **Tag datum.** A payout is tagged with a question token name (as bytes) or
   with the bet or vault's own output reference. The reference form
   (`datum: bet_utxo`) relies on the toolchain encoding a transaction reference
-  the way the scripts expect; only the byte-string tag has been confirmed.
+  the way the scripts expect; that is not checked here, only by a run on a node.
 - **Output index.** `out_idx` in the poll mint redeemer is the index of the
   named output `poll`, which the template fills in.
