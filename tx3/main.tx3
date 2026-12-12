@@ -1198,3 +1198,153 @@ tx cancel_bet(
         Maker,
     }
 }
+
+// Settle a matched bet once the question is a Final record, shown as a
+// reference input. The side that matches the verdict (`Winner`) is paid twice
+// the stake less the fee, and the fee address is paid the fee. Both payouts
+// carry the bet's own output reference as inline datum, so one output can
+// never pay two bets. When the verdict is Void, use settle_bet_void.
+tx settle_bet(
+    bet_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+    stake: Int,
+    fee: Int,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input matched {
+        from: Bet,
+        ref: bet_utxo,
+        datum_is: BetDatum,
+        redeemer: BetAction::Settle {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output paid_winner {
+        to: Winner,
+        amount: Ada(2 * stake - fee),
+        datum: bet_utxo,
+    }
+
+    output paid_fee {
+        to: FeeCollector,
+        amount: Ada(fee),
+        datum: bet_utxo,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+}
+
+// A Void verdict refunds each side its own stake in full, with no fee.
+tx settle_bet_void(
+    bet_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+    stake: Int,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input matched {
+        from: Bet,
+        ref: bet_utxo,
+        datum_is: BetDatum,
+        redeemer: BetAction::Settle {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output refund_maker {
+        to: Maker,
+        amount: Ada(stake),
+        datum: bet_utxo,
+    }
+
+    output refund_taker {
+        to: Taker,
+        amount: Ada(stake),
+        datum: bet_utxo,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+}
+
+// Refund both sides of a matched bet whose question never settled. The lower
+// bound is at or after `settle_by`, and the question is shown as a reference
+// input still Open or Disputed (the script refuses an Answered or Final one).
+tx timeout_bet(
+    bet_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+    stake: Int,
+    since_slot: Int,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input matched {
+        from: Bet,
+        ref: bet_utxo,
+        datum_is: BetDatum,
+        redeemer: BetAction::Timeout {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output refund_maker {
+        to: Maker,
+        amount: Ada(stake),
+        datum: bet_utxo,
+    }
+
+    output refund_taker {
+        to: Taker,
+        amount: Ada(stake),
+        datum: bet_utxo,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
