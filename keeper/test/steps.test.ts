@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MARGIN_MS, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
+import { COURT_WATCH_MS, MARGIN_MS, courtAlerts, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
 
 const NOW = 2_000_000_000_000;
 const WINDOW = 600_000;
@@ -41,12 +41,12 @@ describe("a disputed question", () => {
   const disputed = (p: PollView | undefined, at = NOW) => question("d", { kind: "disputed", at, poll: p });
 
   it("ends the voting once the voting stage is over", () => {
-    expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW - MARGIN_MS }))])).toEqual([{ kind: "end-voting", id: "d" }]);
+    expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW - MARGIN_MS }))])).toEqual([{ kind: "end-voting", id: "d", by: NOW - 1_000_000 }]);
     expect(steps(NOW, [disputed(poll({ status: "Voting", votingEnd: NOW }))])).toEqual([]);
   });
 
   it("counts the votes cast while the tally stage lasts", () => {
-    expect(steps(NOW, [disputed(poll({ status: "Tally", pendingVotes: 2, tallyEnd: NOW + 60_000 }))])).toEqual([{ kind: "tally", id: "d" }]);
+    expect(steps(NOW, [disputed(poll({ status: "Tally", pendingVotes: 2, tallyEnd: NOW + 60_000 }))])).toEqual([{ kind: "tally", id: "d", by: NOW + 60_000 }]);
   });
 
   it("waits for the tally stage to end when every vote is counted", () => {
@@ -63,7 +63,7 @@ describe("a disputed question", () => {
 
   it("expires it when the draft was never accepted and ran out", () => {
     expect(steps(NOW, [disputed(poll({ status: "Draft" }))])).toEqual([{ kind: "expire", id: "d" }]);
-    expect(steps(NOW, [disputed(poll({ status: "Draft", draftEnd: NOW + 60_000 }))])).toEqual([]);
+    expect(steps(NOW, [disputed(poll({ status: "Draft", draftEnd: NOW + 1_000 }))])).toEqual([]);
   });
 
   it("expires it when the poll is gone and the court's time and its grace are over", () => {
@@ -126,5 +126,39 @@ describe("when the next step is due", () => {
   it("is nothing when no question waits on a clock", () => {
     expect(nextDueIn(snap([question("o", { kind: "open" })]))).toBeUndefined();
     expect(nextDueIn(snap([disputed(poll({ status: "Tally", tallyEnd: NOW - 60_000 }))]))).toBeUndefined();
+  });
+});
+
+describe("the court's short windows", () => {
+  const disputed = (p: PollView) => question("d", { kind: "disputed", at: NOW - 1_000_000, poll: p });
+  const snap = (p: PollView, now = NOW) => ({ now, questions: [disputed(p)], bets: [] as BetView[] });
+
+  it("opens a cosigned draft while it can still be opened, instead of waiting to reject it", () => {
+    const draft = poll({ status: "Draft", draftEnd: NOW + 60_000, votingEnd: NOW + 120_000, tallyEnd: NOW + 180_000 });
+    expect(steps(NOW, [disputed(draft)])).toEqual([{ kind: "accept-draft", id: "d", by: NOW + 60_000 }]);
+  });
+
+  it("rejects a draft nobody opened only after its time is over", () => {
+    const draft = poll({ status: "Draft", draftEnd: NOW - MARGIN_MS, votingEnd: NOW + 60_000, tallyEnd: NOW + 120_000 });
+    expect(steps(NOW, [disputed(draft)])).toEqual([{ kind: "expire", id: "d" }]);
+  });
+
+  it("looks again every few seconds while a vote is over and not closed, or closed and not counted", () => {
+    expect(nextDueIn(snap(poll({ status: "Voting", votingEnd: NOW - 1_000, tallyEnd: NOW + 100_000 })))).toBe(COURT_WATCH_MS);
+    expect(nextDueIn(snap(poll({ status: "Tally", pendingVotes: 1, tallyEnd: NOW + 100_000 })))).toBe(COURT_WATCH_MS);
+  });
+
+  it("puts the court's steps before the rest", () => {
+    const answered = question("a", { kind: "answered", at: NOW - 2 * WINDOW });
+    const voting = disputed(poll({ status: "Voting", votingEnd: NOW - MARGIN_MS, tallyEnd: NOW + 60_000 }));
+    expect(steps(NOW, [answered, voting]).map((s) => s.kind)).toEqual(["end-voting", "finalise-unchallenged"]);
+  });
+
+  it("raises an alert for a vote that was not closed, and for votes that were not counted", () => {
+    const late = poll({ status: "Voting", votingEnd: NOW - 40_000, tallyEnd: NOW + 80_000 });
+    expect(courtAlerts(snap(late))[0]).toMatch(/ALERT court d: voting ended 40 s ago and is not closed; 80 s left/);
+    const uncounted = poll({ status: "Tally", pendingVotes: 2, votingEnd: NOW - 90_000, tallyEnd: NOW + 30_000 });
+    expect(courtAlerts(snap(uncounted))[0]).toMatch(/2 vote\(s\) not counted; 30 s left/);
+    expect(courtAlerts(snap(poll({ status: "Voting", votingEnd: NOW + 5_000 })))).toEqual([]);
   });
 });

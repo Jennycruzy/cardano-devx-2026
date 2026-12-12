@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backoffMs, isTransient, runForever } from "../src/loop.ts";
+import { backoffMs, isTransient, retryUntil, runForever } from "../src/loop.ts";
 
 describe("what counts as a struggling service", () => {
   it.each(["Koios answered 429", "HTTP 503 Service Unavailable", "connect ECONNRESET", "fetch failed", "request timed out", "Too Many Requests"])(
@@ -64,5 +64,35 @@ describe("running rounds", () => {
     );
     expect(waits).toEqual([2_000, 1_000, 1_000]);
     expect(lines.some((l) => l.includes("round failed: Koios answered 503"))).toBe(true);
+  });
+});
+
+describe("a step with a short window", () => {
+  const clock = (start: number) => {
+    let t = start;
+    return { now: async () => t, sleep: async (ms: number) => { t += ms; } };
+  };
+
+  it("is tried again until it works", async () => {
+    const c = clock(0);
+    let calls = 0;
+    const result = await retryUntil(async () => { if (++calls < 3) throw new Error("not yet"); return "done"; }, 60_000, { ...c });
+    expect(result).toBe("done");
+    expect(calls).toBe(3);
+  });
+
+  it("is given up when the window closes, with the last error", async () => {
+    const c = clock(0);
+    let calls = 0;
+    await expect(retryUntil(async () => { calls++; throw new Error("refused"); }, 10_000, { ...c })).rejects.toThrow("refused");
+    expect(calls).toBeGreaterThan(1);
+    expect(calls).toBeLessThan(5);
+  });
+
+  it("is not repeated when it can never work", async () => {
+    const c = clock(0);
+    let calls = 0;
+    await expect(retryUntil(async () => { calls++; throw new Error("gone"); }, 60_000, { ...c, fatal: () => true })).rejects.toThrow("gone");
+    expect(calls).toBe(1);
   });
 });

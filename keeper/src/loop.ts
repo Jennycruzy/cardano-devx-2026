@@ -45,3 +45,31 @@ export async function runForever(
     await sleep(wait);
   }
 }
+
+/**
+ * Try `attempt` again every `everyMs` until it works or `now()` reaches `by`
+ * (less `marginMs`). For steps that must land inside a short window. Returns
+ * the result, or throws the last error when the window closes.
+ */
+export async function retryUntil<T>(
+  attempt: () => Promise<T>,
+  by: number,
+  options: { now: () => Promise<number>; sleep?: (ms: number) => Promise<void>; everyMs?: number; marginMs?: number; log?: (line: string) => void; fatal?: (error: unknown) => boolean },
+): Promise<T> {
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const everyMs = options.everyMs ?? 3_000;
+  const marginMs = options.marginMs ?? 2_000;
+  let tries = 0;
+  for (;;) {
+    tries += 1;
+    try {
+      return await attempt();
+    } catch (error) {
+      if (options.fatal?.(error)) throw error;
+      const left = by - marginMs - (await options.now());
+      options.log?.(`retry ${tries}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]} (${Math.max(0, Math.round(left / 1000))} s left)`);
+      if (left <= everyMs) throw error;
+      await sleep(everyMs);
+    }
+  }
+}

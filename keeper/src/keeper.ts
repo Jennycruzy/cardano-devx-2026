@@ -3,11 +3,11 @@
 import { findBets, settle, settleByOf, timeoutBet, type BetUtxo } from "../../off-chain/src/bet.ts";
 import { nowOf } from "../../off-chain/src/context.ts";
 import { expire, finaliseByCourt } from "../../off-chain/src/court.ts";
-import { endVoting, findPoll, findVotes, listPolls, phases, tally, winnerOf, type Poll } from "../../off-chain/src/dao.ts";
+import { acceptDraft, endVoting, findPoll, findVotes, listPolls, phases, tally, winnerOf, type Poll } from "../../off-chain/src/dao.ts";
 import { finaliseUnchallenged, listQuestions, type QuestionUtxo } from "../../off-chain/src/questions.ts";
-import { isTransient } from "./loop.ts";
+import { isTransient, retryUntil } from "./loop.ts";
 import type { Runtime } from "./runtime.ts";
-import { nextDueIn, pickSteps, type BetView, type PollView, type QuestionView, type Snapshot, type Step } from "./steps.ts";
+import { courtAlerts, nextDueIn, pickSteps, type BetView, type PollView, type QuestionView, type Snapshot, type Step } from "./steps.ts";
 
 const betKey = (b: BetUtxo) => `${b.utxo.input.txHash}#${b.utxo.input.outputIndex}`;
 
@@ -59,7 +59,9 @@ export async function snapshotOf(rt: Runtime): Promise<{ snapshot: Snapshot; que
 }
 
 /** Run one step. Throws what the builder or the chain refuses. */
-export async function execute(rt: Runtime, step: Step): Promise<string> {
+class GoneError extends Error {}
+
+export async function execute(rt: Runtime, step: Step, log?: (line: string) => void): Promise<string> {
   const { ctx, market } = rt;
   const who = rt.wallets.keeper;
   const payer = who.wallet;
@@ -70,15 +72,23 @@ export async function execute(rt: Runtime, step: Step): Promise<string> {
       return rt.send(who, `finalise-by-court ${step.id}`, (await finaliseByCourt(ctx, payer, step.id)).built);
     case "expire":
       return rt.send(who, `expire ${step.id}`, await expire(ctx, payer, step.id));
+    case "accept-draft":
     case "end-voting":
     case "tally": {
-      const q = (await listQuestions(ctx)).find((x) => x.id === step.id);
-      if (q === undefined || q.datum.state.kind !== "disputed") throw new Error("the question is no longer disputed");
-      const poll = await findPoll(ctx, q.datum.state.proposalId);
-      if (poll === undefined) throw new Error("the poll is gone");
-      const built =
-        step.kind === "end-voting" ? await endVoting(ctx, payer, poll) : await tally(ctx, payer, poll, await findVotes(ctx, poll.id));
-      return rt.send(who, `${step.kind} ${step.id}`, built);
+      // these have to land inside a short window, so a refused try is repeated every few seconds until the window closes
+      const attempt = async () => {
+        const q = (await listQuestions(ctx)).find((x) => x.id === step.id);
+        if (q === undefined || q.datum.state.kind !== "disputed") throw new GoneError("the question is no longer disputed");
+        const poll = await findPoll(ctx, q.datum.state.proposalId);
+        if (poll === undefined) throw new GoneError("the poll is gone");
+        const now = await nowOf(ctx);
+        const built =
+          step.kind === "accept-draft" ? await acceptDraft(ctx, payer, poll)
+          : step.kind === "end-voting" ? await endVoting(ctx, payer, poll, now)
+          : await tally(ctx, payer, poll, await findVotes(ctx, poll.id));
+        return rt.send(who, `${step.kind} ${step.id}`, built);
+      };
+      return retryUntil(attempt, step.by, { now: () => nowOf(ctx), log: (l) => log?.(`${step.kind} ${step.id}: ${l}`), fatal: (e) => e instanceof GoneError });
     }
     case "settle":
     case "timeout": {
@@ -94,10 +104,11 @@ export async function execute(rt: Runtime, step: Step): Promise<string> {
 export async function keeperRound(rt: Runtime, log: (line: string) => void): Promise<{ transient: boolean; wakeInMs?: number }> {
   const { snapshot } = await snapshotOf(rt);
   const steps = pickSteps(snapshot);
+  for (const line of courtAlerts(snapshot)) log(line);
   let transient = false;
   for (const step of steps) {
     try {
-      await execute(rt, step);
+      await execute(rt, step, log);
     } catch (error) {
       // a step another keeper took first, or one not yet valid, is simply tried again next round
       log(`skip ${step.kind} ${"id" in step ? step.id : step.key}: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
