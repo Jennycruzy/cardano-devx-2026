@@ -8,6 +8,8 @@ party Winner;
 party Maker;
 party Taker;
 party Loser;
+party Funder;
+party Beneficiary;
 
 type Verdict {
     Yes,
@@ -201,6 +203,21 @@ type BetAction {
     Timeout,
 }
 
+// --- Price protection: funds locked against a question's result.
+
+type ProtectionDatum {
+    question_nft: Bytes,
+    funder: Address,
+    beneficiary: Address,
+    pays_on: Verdict,
+    deadline: Int,
+}
+
+type ProtectionAction {
+    Settle,
+    Expire,
+}
+
 type MintAction {
     Ask { seed_ref: UtxoRef, },
     Burn,
@@ -240,6 +257,9 @@ policy EffectVoid {
 // transaction that spends it has to carry the script itself; the builder adds
 // it as a witness.
 policy Bet = 0xffb965fc1d613f3b0f438c03c2b3055a3d0e6d118f6c1454cf724aec;
+
+// Hash only, like the bet script: the builder attaches the script.
+policy Protection = 0x10a5dbb14026b7befe487642c02eb796b7cfa0ae99bc837e8b571c6b;
 
 policy Answer {
     hash: 0x469cdee4b88bf15e4704c3f435436b52f179195c794e79280d2541c0,
@@ -1337,6 +1357,166 @@ tx timeout_bet(
         to: Taker,
         amount: Ada(stake),
         datum: bet_utxo,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
+
+// Lock funds against a question's result. A plain payment to the protection
+// script with the vault's datum: no script runs, and nothing is signed after
+// this. `pays_on` is Yes or No (never Void).
+tx protection_lock(
+    question_nft: Bytes,
+    pays_on: Verdict,
+    amount: Int,
+    deadline: Int,
+) {
+    input funds {
+        from: Funder,
+        min_amount: Ada(amount) + fees,
+    }
+
+    output vault {
+        to: Protection,
+        amount: Ada(amount),
+        datum: ProtectionDatum {
+            question_nft: question_nft,
+            funder: Funder,
+            beneficiary: Beneficiary,
+            pays_on: pays_on,
+            deadline: deadline,
+        },
+    }
+
+    output {
+        to: Funder,
+        amount: funds - Ada(amount) - fees,
+    }
+}
+
+// Claim: the question is a Final record, shown as a reference input, and its
+// result is the one the vault names. The whole vault goes to the beneficiary,
+// tagged with the vault's own output reference as inline datum. Anyone can
+// submit it.
+tx protection_claim(
+    vault_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input vault {
+        from: Protection,
+        ref: vault_utxo,
+        datum_is: ProtectionDatum,
+        redeemer: ProtectionAction::Settle {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output paid {
+        to: Beneficiary,
+        amount: vault,
+        datum: vault_utxo,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+}
+
+// The question settled with the other result, or with Void: the whole vault
+// goes back to the funder.
+tx protection_return(
+    vault_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input vault {
+        from: Protection,
+        ref: vault_utxo,
+        datum_is: ProtectionDatum,
+        redeemer: ProtectionAction::Settle {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output paid {
+        to: Funder,
+        amount: vault,
+        datum: vault_utxo,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+}
+
+// Refund the funder when the question never settled. The lower bound is at or
+// after the deadline and after the question's last possible court, and the
+// question is shown as a reference input that is Open or Disputed.
+tx protection_expire(
+    vault_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+    since_slot: Int,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input vault {
+        from: Protection,
+        ref: vault_utxo,
+        datum_is: ProtectionDatum,
+        redeemer: ProtectionAction::Expire {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output paid {
+        to: Funder,
+        amount: vault,
+        datum: vault_utxo,
     }
 
     output {
