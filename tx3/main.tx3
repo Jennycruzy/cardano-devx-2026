@@ -496,3 +496,68 @@ tx dispute(
         until_slot: until_slot,
     }
 }
+
+// Settle an answer nobody challenged. Anyone can submit it once the answer
+// window has passed (the lower bound is at or after the answer time plus the
+// window). The answerer is paid the bond and the reward less the fee, the fee
+// address is paid the fee, and the question stays as a Final record. Each
+// payout carries the question token's name as its inline datum.
+tx finalise_unchallenged(
+    question_utxo: UtxoRef,
+    token_name: Bytes,
+    answer: Verdict,
+    evidence_url: Bytes,
+    fee: Int,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::FinaliseUnchallenged {},
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: answer,
+                evidence_url: evidence_url,
+                how: Resolution::Unchallenged {},
+            },
+            ...current
+        },
+    }
+
+    output paid_answerer {
+        to: Answerer,
+        amount: Ada(current.terms.bond + current.question.reward - fee),
+        datum: token_name,
+    }
+
+    output paid_fee {
+        to: FeeCollector,
+        amount: Ada(fee),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
