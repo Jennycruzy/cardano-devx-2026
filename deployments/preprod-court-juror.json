@@ -1,0 +1,13 @@
+{
+  "network": "preprod",
+  "ownerKeyHash": "d08791cdc8f04e020165c119859ad04c9934c44a63aaa668abee0b39",
+  "keeperAddress": "addr_test1qrgg0ywdercyuqspvhq3npv66pxfjdxyff364fng40hqkw0vwpxvfxz9c4ydj7s309ehctq2zp8tm4cmhru4p2dtyaqqpyjsmx",
+  "faucetCourtPerDay": 1500,
+  "positionAmount": "5000",
+  "steps": {
+    "stake-1": "b04f552182784f0acf31dc51b4d45a7b49591e89bc9fa1583a6f327bab8f112d",
+    "stake-2": "37c8985ed9f9ad2dc40061da1e211c9d8a392806da6771de5e05e4dafb1dd8bf",
+    "stake-3": "cb02a7b49bd44dcc8ced55e4ab0dfff535496a71c943e95b129a59488ebe16d4",
+    "stake-4": "8fd136745debbbfa99a42b9684a6a8f29f6f40333c9b9bcad85b6f78653a1dd4"
+  }
+}
