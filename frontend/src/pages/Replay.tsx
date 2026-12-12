@@ -107,7 +107,7 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
         : !funded || !staked ? <Act onClick={async () => { const r = await getTestFunds(protocol, w.signer!.address); w.note("Test ADA and court stake", r.txHash); await w.refreshBalances(); say(<>Funded. <TxLink hash={r.txHash} /></>); }}>Get test ADA and court stake</Act>
         : <span className="small muted">Done. Locking the stake for voting is one click in the court panel below.</span>,
     },
-    { title: "Look at the claim", done: challenged, body: <span className="small">The bot says <b>{"answer" in s ? s.answer.toUpperCase() : ""}</b>. Open the source and check the claim yourself: <i>{datum.question.source}</i>.</span> },
+    { title: "Look at the claim", done: challenged, body: <span className="small">The bot says <b>{"answer" in s ? s.answer.toUpperCase() : ""}</b>. Open the source and check the claim yourself: <SourceLink source={datum.question.source} />.</span> },
     { title: "Challenge it", done: challenged, body: <span className="small muted">Your bond matches the bot's {ada(datum.terms.bond)}.</span> },
     { title: "Vote for what the source shows", done: phase === "court-endable" || phase === "court-tally" || phase === "court-closable", body: <span className="small muted">Your locked court stake is your vote's weight.</span> },
     { title: "The court settles it", done: false, body: <span className="small muted">Anyone can run the closing steps. Whoever is right takes both bonds.</span> },
@@ -135,6 +135,14 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
       )}
     </>
   );
+}
+
+/** The question's source, with its first web address as a link. */
+function SourceLink({ source }: { source: string }) {
+  const url = /https?:\/\/\S+/.exec(source)?.[0];
+  if (!url) return <i>{source}</i>;
+  const [head, ...rest] = source.split(url);
+  return <>{head}<a href={url} target="_blank" rel="noreferrer">{url}</a>{rest.join(url)}</>;
 }
 
 /** "You won X ADA", read from the transaction that closed the question: an output to this wallet of exactly what the court's winner is owed. */
