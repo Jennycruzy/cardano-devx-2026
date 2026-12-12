@@ -126,12 +126,16 @@ export async function lockCourtStake({ p, signer, run }: Env): Promise<void> {
 
 /** Challenge an answer, then open the vote straight away. */
 export async function challengeAnswer({ p, signer, run }: Env, id: string): Promise<void> {
-  const now = Date.now();
+  const now = await chainClock(p);
   const t = await courtThresholds(p);
   const positions = await findPositions(p.ctx, signer.keyHash);
   const position = need(
     pickFor(positions, t.create, now),
     "You need court stake to challenge. Use Get test ADA, then Lock court stake.",
+  );
+  need(
+    pickForVote(positions, t.vote, now, position),
+    "Challenging uses one court stake position and voting needs another. Lock court stake first, so you can do both.",
   );
   let pollId = "";
   await run("Challenge answer", async () => {
@@ -156,12 +160,17 @@ async function waitForPoll(p: Protocol, pollId: string): Promise<void> {
 
 export async function castVote({ p, signer, run }: Env, poll: Poll, verdict: Verdict): Promise<void> {
   const t = await courtThresholds(p);
-  const positions = await findPositions(p.ctx, signer.keyHash);
-  const position = need(
-    pickForVote(positions, t.vote, Date.now()),
-    "You need a free court stake position to vote. Use Lock court stake first.",
-  );
-  await run(`Vote ${verdict.toUpperCase()}`, async () => (await vote(p.ctx, signer.payer, poll, position, OPTION_OF[verdict])).built);
+  let positions = await findPositions(p.ctx, signer.keyHash);
+  let position = pickForVote(positions, t.vote, await chainClock(p));
+  if (position === undefined) {
+    // no free position: lock the court stake the wallet holds, then vote with the new position
+    await lockCourtStake({ p, signer, run }).catch(() => undefined);
+    positions = await findPositions(p.ctx, signer.keyHash);
+    position = pickForVote(positions, t.vote, await chainClock(p));
+  }
+  need(position, "You need court stake to vote. Use Get test ADA and court stake first; a position already voting elsewhere cannot vote again.");
+  const chosen = position!;
+  await run(`Vote ${verdict.toUpperCase()}`, async () => (await vote(p.ctx, signer.payer, poll, chosen, OPTION_OF[verdict])).built);
 }
 
 export async function hasVoted(p: Protocol, poll: Poll, keyHash: string): Promise<boolean> {

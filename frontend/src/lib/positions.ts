@@ -17,8 +17,24 @@ export function pickFor<T extends PositionLike>(positions: T[], need: bigint, no
 }
 
 /** The position to vote with: the biggest free one. */
-export function pickForVote<T extends PositionLike>(positions: T[], need: bigint, now: number): T | undefined {
+export function pickForVote<T extends PositionLike>(positions: T[], need: bigint, now: number, exclude?: T): T | undefined {
   return positions
-    .filter((p) => isFree(p, now) && p.stake >= need)
+    .filter((p) => p !== exclude && isFree(p, now) && p.stake >= need)
     .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
+}
+
+/**
+ * Whether the wallet's positions are enough to challenge and then vote. A challenge uses up one
+ * position (it stays locked while the court runs), so the vote needs a second, free one.
+ */
+export function courtReady<T extends PositionLike>(
+  positions: T[],
+  need: { create: bigint; vote: bigint },
+  now: number,
+): { challenge: boolean; vote: boolean } {
+  const toChallenge = pickFor(positions, need.create, now);
+  return {
+    challenge: toChallenge !== undefined && pickForVote(positions, need.vote, now, toChallenge) !== undefined,
+    vote: pickForVote(positions, need.vote, now) !== undefined,
+  };
 }

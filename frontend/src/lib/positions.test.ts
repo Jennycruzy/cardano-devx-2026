@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFree, pickFor, pickForVote } from "./positions";
+import { courtReady, isFree, pickFor, pickForVote } from "./positions";
 
 const pos = (stake: bigint, ...unlock: number[]) => ({ stake, datum: { locks: unlock.map((unlockTime) => ({ unlockTime })) } });
 
@@ -23,5 +23,19 @@ describe("court positions", () => {
   });
   it("finds nothing when no position is big enough", () => {
     expect(pickFor([small], 150n, 0)).toBeUndefined();
+  });
+});
+
+describe("court readiness", () => {
+  const need = { create: 100n, vote: 50n };
+  it("is not ready to challenge with no position, or with only one", () => {
+    expect(courtReady([], need, 0)).toEqual({ challenge: false, vote: false });
+    expect(courtReady([pos(100n)], need, 0)).toEqual({ challenge: false, vote: true });
+  });
+  it("is ready to challenge and vote once two positions are free", () => {
+    expect(courtReady([pos(100n), pos(200n)], need, 0)).toEqual({ challenge: true, vote: true });
+  });
+  it("does not count a position that is locked by a running court", () => {
+    expect(courtReady([pos(100n), pos(200n, 900)], need, 500).challenge).toBe(false);
   });
 });

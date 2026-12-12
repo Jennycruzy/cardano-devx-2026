@@ -83,7 +83,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 /** A button that runs an async job, shows a spinner and reports a failure as a toast. */
 export function Act({
-  children, onClick, kind, disabled, title, small, big,
+  children, onClick, kind, disabled, title, small, big, onError,
 }: {
   children: ReactNode;
   onClick: () => Promise<unknown>;
@@ -92,6 +92,8 @@ export function Act({
   title?: string;
   small?: boolean;
   big?: boolean;
+  /** Show a failure next to the button (through the caller) instead of as a toast at the bottom of the page. */
+  onError?: (message: string | null) => void;
 }) {
   const [working, setWorking] = useState(false);
   const say = useToast();
@@ -102,10 +104,13 @@ export function Act({
       title={title}
       onClick={async () => {
         setWorking(true);
+        onError?.(null);
         try {
           await onClick();
         } catch (e) {
-          say(e instanceof Error ? e.message : String(e), "err");
+          const msg = e instanceof Error ? e.message : String(e);
+          if (onError) onError(msg);
+          else say(msg, "err");
         } finally {
           setWorking(false);
         }

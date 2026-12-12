@@ -11,6 +11,7 @@ import * as act from "../app/actions";
 import type { Protocol } from "../chain/protocol";
 import type { Snapshot } from "../chain/snapshot";
 import { offersOn } from "../chain/snapshot";
+import { courtReady } from "../lib/positions";
 import { actionsFor, phaseOf, type ActionId } from "../lib/phase";
 import { ada, adaInput, parseAda, short } from "../lib/format";
 import { Act, Chip, TxLink, useToast } from "./ui";
@@ -27,6 +28,8 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
   const [verdict, setVerdict] = useState<Verdict>("yes");
   const [positions, setPositions] = useState<Position[]>([]);
   const [voted, setVoted] = useState(false);
+  const [need0, setNeed0] = useState<{ create: bigint; vote: bigint } | null>(null);
+  const [courtErr, setCourtErr] = useState<string | null>(null);
   const signer = w.signer;
   const env = signer ? { p: protocol, signer, run: w.run } : null;
 
@@ -39,6 +42,11 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
     })();
     return () => { live = false; };
   }, [signer, protocol, w.txLog.length]);
+  useEffect(() => {
+    let live = true;
+    act.courtThresholds(protocol).then((t) => live && setNeed0({ create: t.create, vote: t.vote })).catch(() => undefined);
+    return () => { live = false; };
+  }, [protocol]);
   useEffect(() => {
     let live = true;
     (async () => {
@@ -81,7 +89,15 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
   const betFeeBps = protocol.deployment.bet?.feeBps ?? 0;
   const feeOnBet = stakeL === undefined ? 0n : betFee(2n * stakeL, betFeeBps);
   const need = signer === null;
-  const lockStake = positions.length < 2 && (w.balances?.court ?? 0n) > 0n;
+  const ready = need0 ? courtReady(positions, need0, snapshot.chainTime) : { challenge: false, vote: false };
+  // locking is offered while the wallet holds court tokens and has not yet got the positions to challenge and vote
+  const holdsCourt = (w.balances?.court ?? 0n) > 0n;
+  const lockStake = holdsCourt && (positions.length < 2 || !ready.challenge);
+  const challengeBlock = !ready.challenge
+    ? positions.length === 0
+      ? "Lock your court stake first: challenging and voting each need a locked position."
+      : "You need one more locked position: challenging uses one and voting needs another."
+    : null;
   const toast = (label: string) => (hash: string) => say(<>{label} <TxLink hash={hash} /></>);
 
   const bet = (side: "yes" | "no") => async () => {
@@ -162,14 +178,15 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
           <h3>Court</h3>
           {lockStake && env && (
             <div className="field">
-              <p className="small muted">You hold court stake but have not locked it. Challenging and voting each need a locked position.</p>
-              <Act kind="ghost" onClick={async () => { await act.lockCourtStake(env); say("Court stake locked."); }}>Lock court stake</Act>
+              {positions.length === 0 && <p className="small muted">You hold court stake but have not locked it. Challenging and voting each need a locked position.</p>}
+              <Act kind="ghost" onError={setCourtErr} onClick={async () => { await act.lockCourtStake(env); say("Court stake locked."); }}>Lock court stake</Act>
             </div>
           )}
           {has("challenge") && (
             <div className="field">
               <p className="small muted">Challenging adds a bond of {ada(datum.terms.bond)} next to the answerer's. The court votes. The side that is right takes both bonds.</p>
-              <Act kind="no" disabled={!has("challenge")!.enabled || positions.length === 0} title={why("challenge") ?? (positions.length === 0 ? "You need locked court stake first." : undefined)} onClick={async () => { if (env) { await act.challengeAnswer(env, q.id); say("Challenged. The court is open for votes."); } }}>Challenge this answer</Act>
+              <Act kind="no" onError={setCourtErr} disabled={!has("challenge")!.enabled || !ready.challenge} title={why("challenge") ?? challengeBlock ?? undefined} onClick={async () => { if (env) { await act.challengeAnswer(env, q.id); say("Challenged. The court is open for votes."); } }}>Challenge this answer</Act>
+              {has("challenge")!.enabled && challengeBlock && <p className="small muted" style={{ marginTop: 8 }}>{challengeBlock}</p>}
             </div>
           )}
           {has("vote") && poll && (
@@ -177,11 +194,12 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
               <p className="small muted">{voted ? "Your vote is in." : "Vote for what the named source shows. Your stake is locked until voting ends."}</p>
               <div className="row">
                 {(["yes", "no", "void"] as Verdict[]).map((v) => (
-                  <Act key={v} small kind={v === "yes" ? "yes" : v === "no" ? "no" : "ghost"} disabled={!has("vote")!.enabled || positions.length === 0} title={why("vote")} onClick={async () => { if (env) { await act.castVote(env, poll, v); say(`Voted ${v.toUpperCase()}.`); } }}>Vote {v.toUpperCase()}</Act>
+                  <Act key={v} small kind={v === "yes" ? "yes" : v === "no" ? "no" : "ghost"} onError={setCourtErr} disabled={!has("vote")!.enabled || (!ready.vote && !holdsCourt)} title={why("vote")} onClick={async () => { if (env) { await act.castVote(env, poll, v); say(`Voted ${v.toUpperCase()}.`); } }}>Vote {v.toUpperCase()}</Act>
                 ))}
               </div>
             </div>
           )}
+          {courtErr && <p className="err small" role="alert" style={{ marginTop: 8 }}>{courtErr}</p>}
         </div>
       )}
 
