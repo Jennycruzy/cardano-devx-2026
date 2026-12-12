@@ -206,6 +206,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const built = await build();
         const hash = await signAndSend(built, protocol.provider, signer?.address);
         note(label, hash);
+        // the transaction is on chain: stop saying we wait for the signature while the page catches up
+        setBusy(null);
         await Promise.all([refresh(), refreshBalances()]);
         return hash;
       } catch (e) {

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { QuestionUtxo } from "@off/questions";
 import { useChain, useWallet } from "../app/state";
-import { getTestFunds, lockCourtStake } from "../app/actions";
+import { getTestFunds } from "../app/actions";
+import { findPositions } from "@off/dao";
 import { pollOf, type Snapshot } from "../chain/snapshot";
 import type { Protocol } from "../chain/protocol";
 import { Gate } from "../components/Data";
@@ -31,6 +32,7 @@ export default function Replay() {
 }
 
 function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snapshot; now: number }) {
+  const me = useWallet().signer?.address;
   const bot = protocol.deployment.demo?.botAddress;
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -41,7 +43,9 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
       })
     : [];
   // the newest wrong answer that can still be challenged comes first
-  const rank = (q: QuestionUtxo) => (phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime) === "challengeable" ? 1 : 0);
+  // a court this wallet opened stays first for as long as it runs, so the visitor never loses their own question
+  const mine = (q: QuestionUtxo) => q.datum.state.kind === "disputed" && me !== undefined && q.datum.state.disputer === me;
+  const rank = (q: QuestionUtxo) => (mine(q) ? 2 : phaseOf(q.datum, pollOf(snapshot, q), snapshot.chainTime) === "challengeable" ? 1 : 0);
   const at = (q: QuestionUtxo) => ("at" in q.datum.state ? q.datum.state.at : 0);
   fakes.sort((a, b) => rank(b) - rank(a) || at(b) - at(a));
   // past runs: settled by the court, about a real source, one per question text
@@ -58,7 +62,8 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
       </div>
     );
   }
-  const q: QuestionUtxo | undefined = fakes.find((f) => f.id === picked) ?? fakes[0];
+  // a pick is honoured unless the visitor has a court of their own running
+  const q: QuestionUtxo | undefined = (fakes[0] && mine(fakes[0]) ? fakes[0] : undefined) ?? fakes.find((f) => f.id === picked) ?? fakes[0];
   return (
     <div className="stack">
       <div className="panel">
@@ -84,7 +89,15 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
   const phase = phaseOf(datum, poll, snapshot.chainTime);
   const dl = deadlineOf(datum, poll, phase);
   const funded = (w.balances?.lovelace ?? 0n) > 0n;
-  const staked = (w.balances?.court ?? 0n) > 0n;
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (!w.signer) { setLocked(false); return; }
+    findPositions(protocol.ctx, w.signer.keyHash).then((p) => live && setLocked(p.length > 0)).catch(() => undefined);
+    return () => { live = false; };
+  }, [w.signer, w.balances, protocol]);
+  // stake counts whether it still sits in the wallet or is already locked for voting
+  const staked = (w.balances?.court ?? 0n) > 0n || locked;
   const challenged = s.kind === "disputed";
   const steps: { title: string; done: boolean; body: React.ReactNode }[] = [
     {
@@ -92,7 +105,7 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
       done: !!w.signer && funded && staked,
       body: !w.signer ? <Act onClick={async () => { await w.startBurner(); }}>Make a test wallet</Act>
         : !funded || !staked ? <Act onClick={async () => { const r = await getTestFunds(protocol, w.signer!.address); w.note("Test ADA and court stake", r.txHash); await w.refreshBalances(); say(<>Funded. <TxLink hash={r.txHash} /></>); }}>Get test ADA and court stake</Act>
-        : <span className="small muted">Done. Locking the stake is one click in the court panel below.</span>,
+        : <span className="small muted">Done. Locking the stake for voting is one click in the court panel below.</span>,
     },
     { title: "Look at the claim", done: challenged, body: <span className="small">The bot says <b>{"answer" in s ? s.answer.toUpperCase() : ""}</b>. Open the source and check the claim yourself: <i>{datum.question.source}</i>.</span> },
     { title: "Challenge it", done: challenged, body: <span className="small muted">Your bond matches the bot's {ada(datum.terms.bond)}.</span> },
@@ -115,7 +128,6 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
           </li>
         ))}
       </ol>
-      {w.signer && staked && <Act kind="ghost" small onClick={async () => { await lockCourtStake({ p: protocol, signer: w.signer!, run: w.run }); say("Court stake locked."); }}>Lock court stake</Act>}
       {others.length > 1 && (
         <p className="small muted" style={{ marginTop: 14 }}>
           {others.length} wrong answers are waiting. {others.map((o) => <button key={o.id} className="btn ghost small" style={{ marginRight: 6 }} onClick={() => pick(o.id)}>{short(o.id, 4)}</button>)}
