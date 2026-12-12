@@ -5,6 +5,9 @@ party Keeper;
 party FeeCollector;
 party Sink;
 party Winner;
+party Maker;
+party Taker;
+party Loser;
 
 type Verdict {
     Yes,
@@ -171,6 +174,33 @@ type ProposalRedeemer {
     EndProposal { winner: MaybeHash, },
 }
 
+// --- Bets: a two-party wager on a question's result.
+
+type BetDatum {
+    Offer {
+        question_nft: Bytes,
+        side: Verdict,
+        maker: Address,
+        stake: Int,
+        taker_by: Int,
+    },
+    Matched {
+        question_nft: Bytes,
+        maker_side: Verdict,
+        maker: Address,
+        taker: Address,
+        stake: Int,
+        settle_by: Int,
+    },
+}
+
+type BetAction {
+    Take { taker: Address, },
+    Settle,
+    Cancel,
+    Timeout,
+}
+
 type MintAction {
     Ask { seed_ref: UtxoRef, },
     Burn,
@@ -205,6 +235,11 @@ policy EffectVoid {
     hash: 0x713d40660a7119843310f93efb491ffe6cee49c01cf1f84bc267b23d,
     ref: 0x42aa18abca681735568124910055df699956d56328aa063f924d2b0716cc0528#2,
 }
+
+// The bet script is deployed by its hash only (no reference script), so a
+// transaction that spends it has to carry the script itself; the builder adds
+// it as a witness.
+policy Bet = 0xffb965fc1d613f3b0f438c03c2b3055a3d0e6d118f6c1454cf724aec;
 
 policy Answer {
     hash: 0x469cdee4b88bf15e4704c3f435436b52f179195c794e79280d2541c0,
@@ -1033,5 +1068,133 @@ tx expire_orphan(
 
     validity {
         since_slot: since_slot,
+    }
+}
+
+// Offer a bet: a plain payment to the bet script with an Offer datum. No
+// script runs, so every check happens when the offer is taken. The maker locks
+// `stake` lovelace and names a side, Yes or No.
+tx offer_bet(
+    question_nft: Bytes,
+    side: Verdict,
+    stake: Int,
+    taker_by: Int,
+) {
+    input funds {
+        from: Maker,
+        min_amount: Ada(stake) + fees,
+    }
+
+    output offer {
+        to: Bet,
+        amount: Ada(stake),
+        datum: BetDatum::Offer {
+            question_nft: question_nft,
+            side: side,
+            maker: Maker,
+            stake: stake,
+            taker_by: taker_by,
+        },
+    }
+
+    output {
+        to: Maker,
+        amount: funds - Ada(stake) - fees,
+    }
+}
+
+// Take an offer: add an equal stake on the other side. The question is read as
+// a reference input and must not be settled yet. The validity range starts at
+// or after the question's cancel-by time and ends at or before `taker_by`.
+// The matched bet is one output at the bet address holding twice the stake.
+// `settle_by` is the answer deadline plus the answer window, the longest court
+// and a seven day margin, all from the question's own frozen terms.
+tx take_bet(
+    offer_utxo: UtxoRef,
+    question_utxo: UtxoRef,
+    question_nft: Bytes,
+    side: Verdict,
+    stake: Int,
+    settle_by: Int,
+    since_slot: Int,
+    until_slot: Int,
+) {
+    reference question {
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+    }
+
+    input offer {
+        from: Bet,
+        ref: offer_utxo,
+        datum_is: BetDatum,
+        redeemer: BetAction::Take { taker: Taker, },
+    }
+
+    input taker_funds {
+        from: Taker,
+        min_amount: Ada(stake) + fees,
+    }
+
+    collateral {
+        from: Taker,
+        min_amount: fees,
+    }
+
+    output matched {
+        to: Bet,
+        amount: Ada(2 * stake),
+        datum: BetDatum::Matched {
+            question_nft: question_nft,
+            maker_side: side,
+            maker: Maker,
+            taker: Taker,
+            stake: stake,
+            settle_by: settle_by,
+        },
+    }
+
+    output {
+        to: Taker,
+        amount: taker_funds - Ada(stake) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+        until_slot: until_slot,
+    }
+}
+
+// The maker takes back an offer nobody has taken. The maker's signature
+// authorises it (a script maker would use a zero withdrawal instead, which this
+// template does not express: a withdrawal block carries one fixed credential).
+tx cancel_bet(
+    offer_utxo: UtxoRef,
+    stake: Int,
+) {
+    input offer {
+        from: Bet,
+        ref: offer_utxo,
+        datum_is: BetDatum,
+        redeemer: BetAction::Cancel {},
+    }
+
+    input gas {
+        from: Maker,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Maker,
+        min_amount: fees,
+    }
+
+    output {
+        to: Maker,
+        amount: offer + gas - fees,
+    }
+
+    signers {
+        Maker,
     }
 }
