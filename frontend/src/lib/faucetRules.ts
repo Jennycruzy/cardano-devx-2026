@@ -7,12 +7,17 @@ export type FaucetLimits = {
   /** One network address may ask this many times per `perIpMs`. */
   perIpMax: number;
   perIpMs: number;
+  /** The most court stake the faucet gives away in one `courtDayMs`, whoever asks. */
+  courtPerDayMax: number;
+  courtDayMs: number;
 };
 
 export const DEFAULT_LIMITS: FaucetLimits = {
   perAddressMs: 24 * 3600_000,
   perIpMax: 3,
   perIpMs: 3600_000,
+  courtPerDayMax: 1500,
+  courtDayMs: 24 * 3600_000,
 };
 
 export type Refusal =
@@ -28,8 +33,39 @@ export function isTestAddress(address: string): boolean {
 export class FaucetLedger {
   private byAddress = new Map<string, number>();
   private byIp = new Map<string, number[]>();
+  private court: { at: number; amount: number }[] = [];
+  /** Called after every change, so a host can keep the ledger across restarts. */
+  onChange: (() => void) | undefined;
 
   constructor(private limits: FaucetLimits = DEFAULT_LIMITS) {}
+
+  /** Whether `amount` more court stake may be given out now, under the daily cap. */
+  courtAvailable(amount: number, now: number): boolean {
+    const given = this.court.filter((g) => now - g.at < this.limits.courtDayMs).reduce((n, g) => n + g.amount, 0);
+    return given + amount <= this.limits.courtPerDayMax;
+  }
+
+  recordCourt(amount: number, now: number): void {
+    this.court = [...this.court.filter((g) => now - g.at < this.limits.courtDayMs), { at: now, amount }];
+    this.onChange?.();
+  }
+
+  /** Take back court stake that was never sent. */
+  releaseCourt(amount: number, now: number): void {
+    const at = this.court.findIndex((g) => g.at === now && g.amount === amount);
+    if (at >= 0) this.court.splice(at, 1);
+    this.onChange?.();
+  }
+
+  snapshot(): { byAddress: [string, number][]; byIp: [string, number[]][]; court: { at: number; amount: number }[] } {
+    return { byAddress: [...this.byAddress], byIp: [...this.byIp], court: this.court };
+  }
+
+  restore(data: Partial<ReturnType<FaucetLedger["snapshot"]>>): void {
+    this.byAddress = new Map(data.byAddress ?? []);
+    this.byIp = new Map(data.byIp ?? []);
+    this.court = data.court ?? [];
+  }
 
   /** Decide a request. `holdsFunds` is true when the address already has outputs on chain. */
   evaluate(input: { address: string; ip: string; now: number; holdsFunds: boolean }): Refusal {
@@ -67,11 +103,13 @@ export class FaucetLedger {
     const times = this.byIp.get(ip) ?? [];
     const at = times.lastIndexOf(now);
     if (at >= 0) this.byIp.set(ip, [...times.slice(0, at), ...times.slice(at + 1)]);
+    this.onChange?.();
   }
 
   /** Record a grant after the funds were sent. */
   record(address: string, ip: string, now: number): void {
     this.byAddress.set(address, now);
     this.byIp.set(ip, [...(this.byIp.get(ip) ?? []).filter((t) => now - t < this.limits.perIpMs), now]);
+    this.onChange?.();
   }
 }

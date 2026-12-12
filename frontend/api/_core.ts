@@ -6,7 +6,10 @@ import { FaucetLedger, type FaucetLimits } from "../src/lib/faucetRules";
 export type FaucetDeps = {
   ledger: FaucetLedger;
   holdsFunds: (address: string) => Promise<boolean>;
-  send: (address: string) => Promise<{ txHash: string; lovelace: string; court?: string }>;
+  /** `court` is false once the day's court stake is given out: the wallet then gets test ADA only. */
+  send: (address: string, court: boolean) => Promise<{ txHash: string; lovelace: string; court?: string }>;
+  /** The court stake one grant carries; zero when the faucet gives none. */
+  courtAmount?: number;
   now: () => number;
 };
 
@@ -29,10 +32,20 @@ export async function handleFaucet(input: { method: string; address: unknown; ip
   if (!verdict.ok) return refuse(verdict);
   // count the request before sending, so two at once cannot both pass
   d.ledger.record(address, input.ip, now);
+  const amount = d.courtAmount ?? 0;
+  const court = amount > 0 && d.ledger.courtAvailable(amount, now);
+  if (court) d.ledger.recordCourt(amount, now);
   try {
-    return { status: 200, body: await d.send(address) };
+    const sent = await d.send(address, court);
+    return {
+      status: 200,
+      body: amount > 0 && !court
+        ? { ...sent, courtNote: "The faucet's court stake for today is used up, so this wallet got test ADA only. Court stake is limited per day so that no crowd can outvote the court. A new test wallet made tomorrow gets court stake to challenge and vote." }
+        : sent,
+    };
   } catch (e) {
     d.ledger.release(address, input.ip, now);
+    if (court) d.ledger.releaseCourt(amount, now);
     return { status: 502, body: { message: `The faucet could not send: ${e instanceof Error ? e.message : String(e)}` } };
   }
 }
@@ -49,5 +62,6 @@ export function limitsFromEnv(env: Record<string, string | undefined>): Partial<
     perAddressMs: num(env.FAUCET_PER_ADDRESS_MS),
     perIpMs: num(env.FAUCET_PER_IP_MS),
     perIpMax: num(env.FAUCET_PER_IP_MAX),
+    courtPerDayMax: num(env.FAUCET_COURT_PER_DAY),
   };
 }

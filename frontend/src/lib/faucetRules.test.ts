@@ -28,7 +28,7 @@ describe("faucet rules", () => {
     expect(l.evaluate({ address: a1, ip: "other", now: now + DEFAULT_LIMITS.perAddressMs + 1, holdsFunds: false }).ok).toBe(true);
   });
   it("limits one network address", () => {
-    const l = new FaucetLedger({ perAddressMs: 1e9, perIpMax: 2, perIpMs: 60_000 });
+    const l = new FaucetLedger({ perAddressMs: 1e9, perIpMax: 2, perIpMs: 60_000, courtPerDayMax: 600, courtDayMs: 86_400_000 });
     l.record(a1, "ip", now);
     l.record(a2, "ip", now + 10);
     const r = l.evaluate({ address: a3, ip: "ip", now: now + 20, holdsFunds: false });
