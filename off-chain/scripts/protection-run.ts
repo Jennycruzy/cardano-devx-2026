@@ -139,6 +139,14 @@ for (const paysOn of ["yes", "no"] as const) {
 }
 
 const { eventTime } = (await requireQuestion(ctx, id)).datum.question;
+const vaultFor = async (paysOn: "yes" | "no") => {
+  for (let i = 0; i < 24; i++) {
+    const found = (await findProtections(ctx, market)).find((v) => v.utxo.input.txHash === saved.steps[`lock-protection-${paysOn}`]);
+    if (found !== undefined) return found;
+    await new Promise((r) => setTimeout(r, 5_000));
+  }
+  throw new Error(`the ${paysOn} vault did not appear`);
+};
 const vaults = async () => {
   for (let i = 0; i < 24; i++) {
     const found = await findProtections(ctx, market);
@@ -149,8 +157,10 @@ const vaults = async () => {
   }
   throw new Error("the vaults did not appear");
 };
-const locked = await vaults();
-await rejects("refund a vault before its deadline", () => expireProtection(ctx, market, funder, locked.yes));
+if (saved.steps["settle-protection-yes"] === undefined) {
+  const locked = await vaults();
+  await rejects("refund a vault before its deadline", () => expireProtection(ctx, market, funder, locked.yes));
+}
 
 if ((await requireQuestion(ctx, id)).datum.state.kind === "open") {
   await until(eventTime + 20_000, "the event time");
@@ -160,10 +170,17 @@ if ((await requireQuestion(ctx, id)).datum.state.kind === "open") {
 const q = await requireQuestion(ctx, id);
 if (q.datum.state.kind === "answered") {
   await until(q.datum.state.at + q.datum.terms.answerWindow + 20_000, "the challenge window to close");
-  await send("protection-finalise", await finaliseUnchallenged(ctx, claimer, id), claimer);
+  // the keeper may finalise it first; then there is nothing to send
+  try {
+    await send("protection-finalise", await finaliseUnchallenged(ctx, claimer, id), claimer);
+  } catch (error) {
+    if ((await requireQuestion(ctx, id)).datum.state.kind !== "final") throw error;
+  }
 }
+for (let i = 0; i < 24 && (await requireQuestion(ctx, id)).datum.state.kind !== "final"; i++) await new Promise((r) => setTimeout(r, 5_000));
 for (const paysOn of ["yes", "no"] as const) {
-  const vault = (await vaults())[paysOn];
+  if (saved.steps[`settle-protection-${paysOn}`] !== undefined) continue;
+  const vault = await vaultFor(paysOn);
   const { built, paidTo, verdict } = await settleProtection(ctx, market, claimer, vault);
   await send(`settle-protection-${paysOn}`, built, claimer);
   console.log(`protection (pays on ${paysOn}) settled as ${verdict}, paid ${paidTo}`);

@@ -37,8 +37,8 @@ units, 10,000,000,000 steps and 16,384 bytes.
 | Bet: offer | 405 | 0.173 | 0 | 0 | 0.0% / 0.0% | [`c59a793902…ac2a47`](https://preprod.cardanoscan.io/transaction/c59a79390256a27a62b2749611615eef0cb99f663ea48cebf3cfb8ca2fac2a47) |
 | Bet: take | 5,366 | 0.436 | 524,253 | 194,946,526 | 3.7% / 1.9% | [`a2f4d1c3c5…04e602`](https://preprod.cardanoscan.io/transaction/a2f4d1c3c5f44d688ad5c3aa0c8c1292c49d3377851d5d4934d56b011b04e602) |
 | Bet: settle | 5,125 | 0.413 | 380,642 | 145,016,618 | 2.7% / 1.5% | [`b569099b1c…825d67`](https://preprod.cardanoscan.io/transaction/b569099b1cb48bb23c0712260221d46dfcf0b8cfdea4dfc7190e45f114825d67) |
-| Protection: lock | 480 | 0.177 | 0 | 0 | 0.0% / 0.0% | [`5f2af60c33…b117d7`](https://preprod.cardanoscan.io/transaction/5f2af60c33584e9aaf9ef4c33399fd6a95597b0b4b52d53b482208f636b117d7) |
-| Protection: settle | 3,942 | 0.358 | 347,587 | 130,384,548 | 2.5% / 1.3% | [`20590b2103…04e959`](https://preprod.cardanoscan.io/transaction/20590b21036e4a4b6f63312ed457e55db2df84273c773782744b99c6f804e959) |
+| Protection: lock | 480 | 0.177 | 0 | 0 | 0.0% / 0.0% | [`360cdf9cbf…8cd816`](https://preprod.cardanoscan.io/transaction/360cdf9cbf502df230c44be7d4e3f7893d8f7741174f4182d2537ca9438cd816) |
+| Protection: settle | 3,955 | 0.358 | 343,693 | 127,807,071 | 2.5% / 1.3% | [`242114c122…4596ff`](https://preprod.cardanoscan.io/transaction/242114c1226ad0c94fbdf8d23d672364170d2fb5cc5f79bd1455014b394596ff) |
 | Authority: register | 3,878 | 0.328 | 30,766 | 8,236,076 | 0.2% / 0.1% | [`7884d92fbb…61f88f`](https://preprod.cardanoscan.io/transaction/7884d92fbb27b44d978893bf920668a1eb961e4c83ca94c1d144e2cbe261f88f) |
 | Vesting: claim by answer | 4,077 | 0.356 | 256,281 | 90,471,783 | 1.8% / 0.9% | [`7c60a393f2…9ad25b`](https://preprod.cardanoscan.io/transaction/7c60a393f201cbc2970bbd3f6d80effec2218629b43e2607562a57a4af9ad25b) |
 
@@ -65,7 +65,7 @@ Per script:
 | FinaliseByCourt | effectYes | reward | 599,155 | 208,447,987 |
 | Bet: take | bet | spend | 524,253 | 194,946,526 |
 | Bet: settle | bet | spend | 380,642 | 145,016,618 |
-| Protection: settle | protection | spend | 347,587 | 130,384,548 |
+| Protection: settle | protection | spend | 343,693 | 127,807,071 |
 | Authority: register | authority (yes) | cert | 15,383 | 4,118,038 |
 | Authority: register | authority (no) | cert | 15,383 | 4,118,038 |
 | Vesting: claim by answer | 22de5b9b | spend | 80,197 | 31,670,830 |
@@ -95,7 +95,7 @@ These ran as `aiken check` tests on the validators; the numbers are what the scr
 | Expire, no poll left (orphan) | `orphan_expires_once_overdue` | 904,782 | 327,037,814 |
 | Bet: timeout (both sides refunded) | `timeout_with_an_unsettled_question_ok` | 583,537 | 207,834,919 |
 | Bet: cancel an offer | `cancel_by_the_maker_ok` | 96,074 | 41,266,011 |
-| Protection: refund after the deadline | `an_unsettled_question_refunds_the_funder_after_the_deadline` | 619,829 | 208,597,607 |
+| Protection: refund after the deadline | `an_unsettled_question_refunds_the_funder_after_the_deadline` | 620,633 | 208,917,768 |
 
 A real expiry that closes a poll also runs the court's poll script; its cost shows in the FinaliseByCourt row above (the poll script's spend and burn lines).
 
@@ -110,7 +110,7 @@ parameters are applied (Koios `plutus_contracts`, from the transactions above).
 |---|---|---|
 | answer | 9,031 | 9,113 |
 | bet | 4,409 | 4,535 |
-| protection | 3,318 | 3,352 |
+| protection | 3,330 | 3,364 |
 | authority | 1,609 | 1,689 |
 | effect | 2,786 | 2,864 |
 | court_token | 285 | not used on preprod |

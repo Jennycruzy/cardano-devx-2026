@@ -8,7 +8,9 @@
     "protection-ask": "d229491099ccb4c5deffbde48118aa82ef4a60cd8d2687732db9b1608d0dd242",
     "lock-protection-yes": "360cdf9cbf502df230c44be7d4e3f7893d8f7741174f4182d2537ca9438cd816",
     "lock-protection-no": "065080e87afe8ac3babb7e014f0548a34e131b1000330e99a94f8d52176d1860",
-    "protection-answer": "c31ea020bc9762e3dc9ac29d89bc2a37653fa28073851514192efbc2cf8726ec"
+    "protection-answer": "c31ea020bc9762e3dc9ac29d89bc2a37653fa28073851514192efbc2cf8726ec",
+    "settle-protection-yes": "242114c1226ad0c94fbdf8d23d672364170d2fb5cc5f79bd1455014b394596ff",
+    "settle-protection-no": "8c0892ced6e1e3d322ef0c61c60530923c42c5190e789bb4cd8af3acf5f09dc1"
   },
   "rejected": [
     {

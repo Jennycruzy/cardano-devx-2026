@@ -259,10 +259,10 @@ Refused before anything was sent, by the script's own check: opening the Yes vau
 
 | Step | Transaction |
 |---|---|
-| Lock 5 ADA, pays the beneficiary on Yes | [`5f2af60c33`](https://preprod.cardanoscan.io/transaction/5f2af60c33584e9aaf9ef4c33399fd6a95597b0b4b52d53b482208f636b117d7) |
-| Lock 5 ADA, pays the beneficiary on No | [`be58ee10e9`](https://preprod.cardanoscan.io/transaction/be58ee10e98836fe5fb5dd817be697ba7c8b66009404cfe27e0d2a8600a16856) |
-| Settle the Yes vault: 5 ADA to the beneficiary | [`20590b2103`](https://preprod.cardanoscan.io/transaction/20590b21036e4a4b6f63312ed457e55db2df84273c773782744b99c6f804e959) |
-| Settle the No vault: 5 ADA back to the funder | [`bdc7b16fcc`](https://preprod.cardanoscan.io/transaction/bdc7b16fcc902d97b7069f9d3e4327540df4969d8c3951b4abab12e8d791ba78) |
+| Lock 5 ADA, pays the beneficiary on Yes | [`360cdf9cbf`](https://preprod.cardanoscan.io/transaction/360cdf9cbf502df230c44be7d4e3f7893d8f7741174f4182d2537ca9438cd816) |
+| Lock 5 ADA, pays the beneficiary on No | [`065080e87a`](https://preprod.cardanoscan.io/transaction/065080e87afe8ac3babb7e014f0548a34e131b1000330e99a94f8d52176d1860) |
+| Settle the Yes vault: 5 ADA to the beneficiary | [`242114c122`](https://preprod.cardanoscan.io/transaction/242114c1226ad0c94fbdf8d23d672364170d2fb5cc5f79bd1455014b394596ff) |
+| Settle the No vault: 5 ADA back to the funder | [`8c0892ced6`](https://preprod.cardanoscan.io/transaction/8c0892ced6e1e3d322ef0c61c60530923c42c5190e789bb4cd8af3acf5f09dc1) |
 
 Tests: 39 Aiken checks in `protection.test.ak` (right and wrong result for each party, not settled, answered, disputed, a copied question at another address, another question's token, another policy, the question spent instead of read, a short or mis-tagged payout, a pointer address, tokens left behind, two vaults in one transaction, the refund before its deadline and while the court could still run, and a refund with a settled record shown). On the simulated chain, 9 scenarios run the library's vesting contract and the protection script through the real validators for Yes, No and void.
 
