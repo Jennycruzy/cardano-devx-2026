@@ -45,5 +45,12 @@ jobs:
       - name: Build
         run: just build
 
+      - name: The checked-in blueprint matches the build
+        run: |
+          git diff --exit-code ../blueprint/plutus.json
+          npm run bundle-blueprint
+          grep -q 'protection.protection.spend' off-chain/src/blueprint.generated.ts
+        working-directory: off-chain
+
       - name: Test
         run: just test
