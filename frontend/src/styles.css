@@ -96,8 +96,8 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 .card .q { font-weight: 700; font-size: 1.05rem; line-height: 1.3; letter-spacing: -0.01em; flex: 1; }
 .card .head { display: flex; gap: 14px; align-items: flex-start; }
 .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.side { border-radius: 12px; padding: 10px 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
-.side small { font-weight: 500; opacity: .8; }
+.side { border-radius: 12px; padding: 10px 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.side small { font-weight: 500; opacity: .8; text-align: right; }
 .side.yes { background: var(--yes-wash); color: var(--yes); }
 .side.no { background: var(--no-wash); color: var(--no); }
 .meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: .85rem; color: var(--ink-3); }
