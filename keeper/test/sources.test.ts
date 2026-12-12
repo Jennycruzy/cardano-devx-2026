@@ -10,6 +10,7 @@ import {
   parseKoiosTip,
   parseKraken,
   pricesAgree,
+  pricesFrom,
   type Fetch,
 } from "../src/sources.ts";
 
@@ -107,6 +108,25 @@ describe("the live readers", () => {
   it("treat a 404 from Blockfrost as a block that is not there", async () => {
     const sources = liveSources({ network: "preprod", blockfrostKey: "k", fetch: answering({ "https://cardano-preprod": { status: 404, body: { status_code: 404 } } }) });
     expect(await sources.blockfrostBlock(9)).toBe("missing");
+  });
+});
+
+describe("a juror's own price source", () => {
+  const reading = (value: number) => async () => ({ value, url: "u" });
+  const all = {
+    coingecko: reading(0.5),
+    kraken: reading(0.6),
+    koiosBlock: async () => undefined,
+    koiosTip: async () => undefined,
+    blockfrostBlock: async () => undefined,
+    blockfrostTip: async () => undefined,
+  };
+  it("reads only the source it names", async () => {
+    expect(await pricesFrom(all, "coingecko").kraken()).toBeUndefined();
+    expect((await pricesFrom(all, "coingecko").coingecko())?.value).toBe(0.5);
+    expect(await pricesFrom(all, "kraken").coingecko()).toBeUndefined();
+    expect((await pricesFrom(all, "kraken").kraken())?.value).toBe(0.6);
+    expect(pricesFrom(all, "both")).toBe(all);
   });
 });
 

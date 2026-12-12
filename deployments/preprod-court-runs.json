@@ -4,7 +4,7 @@
     {
       "question": {
         "id": "f98e8e5d216bb2682f2476ce5b07a521d60306965983c85f7ba5453f3f57aa26",
-        "text": "Demo: faked result — Was Cardano preprod block 5521854 created at or before 20:59 UTC on 2026-12-12?",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5521854 created at or before 20:59 UTC on 2026-12-12?",
         "answered": "yes",
         "sourceShows": "no"
       },
@@ -40,7 +40,7 @@
     {
       "question": {
         "id": "3f5feb2201e8a2e78fdddf4e21c9e2946ad99bd07119a653b4590c478c5321b9",
-        "text": "Demo: faked result — Was Cardano preprod block 5521874 created at or before 21:07 UTC on 2026-12-12?",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5521874 created at or before 21:07 UTC on 2026-12-12?",
         "answered": "yes",
         "sourceShows": "no"
       },
@@ -72,6 +72,46 @@
       "verdict": "no",
       "paidToChallenger": "258.8 ADA",
       "bond": "100 ADA"
+    },
+    {
+      "question": {
+        "id": "1bc1a51859bcc0760eddcf270a004cc346ced12fae53aca97a54255f15470e76",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5521920 created at or before 21:30 UTC on 2026-12-12?",
+        "answered": "yes",
+        "sourceShows": "no",
+        "evidence": "https://preprod.koios.rest/api/v1/blocks?block_height=eq.5521920&select=block_height,block_time#time=1797111055"
+      },
+      "challenger": "addr_test1qz03h8ey5fxp2lafxztfdwkd69vkrat644kauhqhqxukskt5vaqw2ug27jm6kwe6zq9rdxctklt4unummd57lummkerq80g4xu",
+      "transactions": {
+        "answer": "826c7f34b3d2f75d2f754ee033da94ceca804f89c8d70384e6f8587cf2ed5550",
+        "challenge": "484987e98aec2aaaae7679cd08659eec36189b578484f09cc28bb1737387ba42",
+        "openTheVote": "16440df4a1acd5ee52ffb04570fa1c5b6b9bb8b00a80bfb119a8a34eeab89c59",
+        "challengerVote": "2e3104cfdd84a2512e6294e259cfe6f149aa4b49a8cf1e69ccc14019ae95a707",
+        "otherVotes": [
+          "bce332325bdc09a33ec7352108d056d308b387632ae473f5c21fabd76c7a346c",
+          "db8d0c850794c16bca8ac192bc2753c17e2b2f8ba64e26af937de1dad557833f",
+          "1dddff72c556977b34b6c880bb7cba5bc8b9ff204119af3d09e5953df4e7b2ed"
+        ],
+        "closeTheVote": "e38c6f16a881c7901ab8de72339da542bad4e97a601bdcf13f887ac593b78bb3",
+        "count": [
+          "32f310aa6ab5e6f6457d01695ed8495e5e43d6d52ce5424014c1209badbeb983"
+        ],
+        "settle": "62005974c4e34ad0247f24d151e378c88174d1cb63a75f00d6eb1468daa5e0f3"
+      },
+      "times": {
+        "votingEnd": "2026-12-12T21:58:30.000Z",
+        "closedInBlockAt": "2026-12-12T21:58:41.000Z",
+        "countedInBlockAt": [
+          "2026-12-12T21:58:41.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-12T22:00:30.000Z",
+        "settledInBlockAt": "2026-12-12T22:02:36.000Z"
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA",
+      "note": "Voted on by the three juror keys, each with its own price source"
     }
   ]
 }

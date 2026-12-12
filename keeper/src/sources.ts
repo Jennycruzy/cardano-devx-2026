@@ -125,3 +125,16 @@ export function liveSources(
   };
 }
 
+/**
+ * The sources as one juror sees them: a juror that reads one price source
+ * gets nothing from the other, so two jurors on two sources are two
+ * independent readings of the same fact.
+ */
+export function pricesFrom(sources: Sources, price: "coingecko" | "kraken" | "both"): Sources {
+  if (price === "both") return sources;
+  return {
+    ...sources,
+    coingecko: price === "coingecko" ? sources.coingecko : async () => undefined,
+    kraken: price === "kraken" ? sources.kraken : async () => undefined,
+  };
+}

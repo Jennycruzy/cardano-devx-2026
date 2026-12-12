@@ -23,6 +23,17 @@ describe("the configuration", () => {
     expect(c.replayLeadMs).toBe(720_000);
   });
 
+  it("reads each juror's own phrase and price source, and has none by default", () => {
+    expect(readConfig({ KEEPER_MNEMONIC: "k" }).jurors).toEqual([]);
+    const c = readConfig({ KEEPER_MNEMONIC: "k", JUROR_1_MNEMONIC: "a", JUROR_1_PRICE: "coingecko", JUROR_2_MNEMONIC: "b", JUROR_2_PRICE: "kraken", JUROR_3_MNEMONIC: "c" });
+    expect(c.jurors).toEqual([
+      { name: "juror-1", mnemonic: "a", price: "coingecko" },
+      { name: "juror-2", mnemonic: "b", price: "kraken" },
+      { name: "juror-3", mnemonic: "c", price: "both" },
+    ]);
+    expect(() => readConfig({ KEEPER_MNEMONIC: "k", JUROR_1_MNEMONIC: "a", JUROR_1_PRICE: "oracle" })).toThrow(/JUROR_1_PRICE/);
+  });
+
   it("refuses nonsense", () => {
     expect(() => readConfig({ KEEPER_MNEMONIC: "k", TICK_MS: "-5" })).toThrow(/TICK_MS/);
     expect(() => readConfig({ KEEPER_MNEMONIC: "k", CARDANO_NETWORK: "mainnet" })).toThrow(/CARDANO_NETWORK/);

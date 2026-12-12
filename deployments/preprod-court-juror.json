@@ -1,13 +1,66 @@
 {
   "network": "preprod",
-  "ownerKeyHash": "d08791cdc8f04e020165c119859ad04c9934c44a63aaa668abee0b39",
   "keeperAddress": "addr_test1qrgg0ywdercyuqspvhq3npv66pxfjdxyff364fng40hqkw0vwpxvfxz9c4ydj7s309ehctq2zp8tm4cmhru4p2dtyaqqpyjsmx",
   "faucetCourtPerDay": 1500,
-  "positionAmount": "5000",
   "steps": {
     "stake-1": "b04f552182784f0acf31dc51b4d45a7b49591e89bc9fa1583a6f327bab8f112d",
     "stake-2": "37c8985ed9f9ad2dc40061da1e211c9d8a392806da6771de5e05e4dafb1dd8bf",
     "stake-3": "cb02a7b49bd44dcc8ced55e4ab0dfff535496a71c943e95b129a59488ebe16d4",
-    "stake-4": "8fd136745debbbfa99a42b9684a6a8f29f6f40333c9b9bcad85b6f78653a1dd4"
-  }
+    "stake-4": "8fd136745debbbfa99a42b9684a6a8f29f6f40333c9b9bcad85b6f78653a1dd4",
+    "close-keeper-position-1": "8af847b8afd3c1caabb164a3b119f0d49e6204d5f8cccfa020bb6f847c8c4e57",
+    "close-keeper-position-2": "caff634fdff21d551c32936da4c128c5ef9d67b99e0ebddcdcf9ef5c5e01bc09",
+    "close-keeper-position-3": "1ba7cc9d166cccce52fbc51dd48dad8b5f721a5c99e7a216768d728b064800ed",
+    "close-keeper-position-4": "9d306f022fe9fa7ff6827a75074989a25c23feeb0d3391cc1e869756ba529fbe",
+    "fund-jurors": "4ebd694de81db0e7c9408cdda0ac1d712b6e39925a58b848dcb6fe8aa9350389",
+    "juror-2-stake-1": "7e6c542051b08f12faa797452c8ce4dfeccca2b11620b25a9b3c6a9d9bb6cc65",
+    "juror-1-stake-1": "dbe6bb6b3edec5523d0ffb7f5ed836f4fe5f231ce3951e3bc1aceb0ecfbc7ac8",
+    "juror-3-stake-1": "3e2bdebcd4153233bbc23bccbb3d46777923617ceafafddf9d9e63b56c77c42d",
+    "juror-2-stake-2": "31e9e13f1083a7ab0c21f39fe7b04be761403014c8c49d558c5f3e0eca8771e4",
+    "juror-1-stake-2": "f5168e515011d42485ec90e8093a1748f5b3295fcc67ae01eac619dff1bab6c6",
+    "juror-3-stake-2": "a2e9a010d2d9a53fe5b1d3203c4abc2c62f517ddd28a8a352dbf5e8589ba2207",
+    "juror-3-stake-3": "bc800a7c3c6dbf9ac7306a45ee44d531ae528ca4565fe032375dd4f22d2572fb",
+    "juror-1-stake-3": "7df4299df5be4462a3301bd67bfe53652cd3880b7f42bbf395e10c0eea337e8b",
+    "lock-deployer-spare": "c765a4fe5276f3fb6d0de7df1e52966a061dd761aa91ba36afe15378a6435732",
+    "juror-2-stake-3": "a0a7c580062c8e9eab875e8bed13fab3237a6fe7cedb05f209cb8ee3817a6e8a"
+  },
+  "jurors": [
+    {
+      "name": "juror-1",
+      "keyHash": "931febf37ada737383c8bd61228375688b3e926c414df5fb2f35f194",
+      "address": "addr_test1qzf3l6ln0td8xuurez7kzg5rw45gk05jd3q5ma0m9u6lr99at93qmjryhx9x5we40f95azjsszjc8cccvqfmmdjf9p8qygpgtf",
+      "reads": "CoinGecko (prices) and Koios (blocks)",
+      "price": "coingecko",
+      "positions": [
+        "dbe6bb6b3edec5523d0ffb7f5ed836f4fe5f231ce3951e3bc1aceb0ecfbc7ac8",
+        "f5168e515011d42485ec90e8093a1748f5b3295fcc67ae01eac619dff1bab6c6",
+        "7df4299df5be4462a3301bd67bfe53652cd3880b7f42bbf395e10c0eea337e8b"
+      ]
+    },
+    {
+      "name": "juror-2",
+      "keyHash": "dcbaeb57a3074cca439da088224e3ea396c90e6992754f6af0c6c36c",
+      "address": "addr_test1qrwt466h5vr5ejjrnksgsgjw863edjgwdxf82nm27rrvxmzf9hwj9wy3nknfc0ejj5nfldeqq2de6d6w77syl50sgqcsdyf4ql",
+      "reads": "Kraken (prices) and Koios (blocks)",
+      "price": "kraken",
+      "positions": [
+        "7e6c542051b08f12faa797452c8ce4dfeccca2b11620b25a9b3c6a9d9bb6cc65",
+        "31e9e13f1083a7ab0c21f39fe7b04be761403014c8c49d558c5f3e0eca8771e4",
+        "a0a7c580062c8e9eab875e8bed13fab3237a6fe7cedb05f209cb8ee3817a6e8a"
+      ]
+    },
+    {
+      "name": "juror-3",
+      "keyHash": "8e83a5417f9be1b6a4cf68d47a096e9d013ca820958ed5e43b590aaa",
+      "address": "addr_test1qz8g8f2p07d7rd4yea5dg7sfd6wsz09gyz2ca40y8dvs42jmuedkqgzmy9t7hwfrepljqakxjutvcrnelgw477fs9uzq2epevl",
+      "reads": "CoinGecko and Kraken, void when they disagree (prices), and Koios (blocks)",
+      "price": "both",
+      "positions": [
+        "3e2bdebcd4153233bbc23bccbb3d46777923617ceafafddf9d9e63b56c77c42d",
+        "a2e9a010d2d9a53fe5b1d3203c4abc2c62f517ddd28a8a352dbf5e8589ba2207",
+        "bc800a7c3c6dbf9ac7306a45ee44d531ae528ca4565fe032375dd4f22d2572fb"
+      ]
+    }
+  ],
+  "deployerLocked": "20000",
+  "deployerKeeps": "8800"
 }

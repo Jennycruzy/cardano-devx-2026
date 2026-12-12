@@ -9,6 +9,8 @@
 //   ANSWERER_MNEMONIC   the answer bot's wallet (off without it)
 //   REPLAY_MNEMONIC     the replay bot's wallet (off without it)
 //   BLOCKFROST_KEY      lets the answer bot use Blockfrost as its fallback source
+//   JUROR_<n>_MNEMONIC  a juror's own wallet, n = 1, 2, 3...; without any, the keeper's wallet is the juror
+//   JUROR_<n>_PRICE     the price source that juror reads: coingecko or kraken (default: both, as the answer bot)
 //   TICK_MS             time between rounds (default 60000)
 //   ONCE                1: run one round and stop
 //   REWARD_ADA          reward of each question the question bot asks (default 60)
@@ -21,7 +23,14 @@
 
 import { DEFAULT_PLAN, type AskPlan } from "./schedule.ts";
 
+/** Which price source a juror reads. Block facts come from Koios for every juror. */
+export type PriceSource = "coingecko" | "kraken" | "both";
+
+export type Juror = { name: string; mnemonic: string; price: PriceSource };
+
 export type Config = {
+  /** The jurors, each with its own key; empty when the keeper's wallet votes. */
+  jurors: Juror[];
   network: "preprod" | "preview";
   deploymentFile: string | undefined;
   mnemonics: { keeper: string; asker?: string; answerer?: string; replay?: string };
@@ -64,7 +73,16 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     .filter((n) => Number.isFinite(n) && n > 0)
     .map(lovelace);
   if (stakes.length === 0) throw new Error("BET_STAKES_ADA must list positive amounts");
+  const jurors: Juror[] = [];
+  for (let n = 1; n <= 9; n++) {
+    const mnemonic = phrase(`JUROR_${n}_MNEMONIC`);
+    if (mnemonic === undefined) continue;
+    const price = (env[`JUROR_${n}_PRICE`] ?? "both").trim();
+    if (price !== "coingecko" && price !== "kraken" && price !== "both") throw new Error(`JUROR_${n}_PRICE must be coingecko, kraken or both`);
+    jurors.push({ name: `juror-${n}`, mnemonic, price });
+  }
   return {
+    jurors,
     network,
     deploymentFile: phrase("DEPLOYMENT_FILE"),
     mnemonics: { keeper, asker: phrase("ASKER_MNEMONIC"), answerer: phrase("ANSWERER_MNEMONIC"), replay: phrase("REPLAY_MNEMONIC") },

@@ -19,13 +19,19 @@ function lockedAddress(): string | undefined {
   }
 }
 
-// The operator's juror: staked on purpose, so that a few faucet wallets can not decide a court.
+// The operator's jurors: staked on purpose, so that a few faucet wallets can not decide a court. Each has its own key and
+// reads the price from its own source.
 const jurorFiles = import.meta.glob("../../../deployments/*-court-juror.json", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-function jurorOwner(): { owner: string; perDay: number } | undefined {
+type JurorInfo = { keyHash: string; reads: string; address?: string };
+function jurorsOf(): { jurors: JurorInfo[]; perDay: number } | undefined {
   const text = Object.entries(jurorFiles).find(([k]) => k.endsWith(`/${NETWORK}-court-juror.json`))?.[1];
   try {
     const j = text ? JSON.parse(text) : undefined;
-    return j ? { owner: j.ownerKeyHash as string, perDay: Number(j.faucetCourtPerDay) } : undefined;
+    if (!j) return undefined;
+    const jurors: JurorInfo[] = Array.isArray(j.jurors)
+      ? j.jurors.map((x: JurorInfo) => ({ keyHash: x.keyHash, reads: x.reads, address: x.address }))
+      : [{ keyHash: j.ownerKeyHash as string, reads: "the named source" }];
+    return { jurors, perDay: Number(j.faucetCourtPerDay) };
   } catch {
     return undefined;
   }
@@ -41,7 +47,8 @@ export default function HoldersPanel() {
   const dep = loaded.ok ? loaded.deployment : null;
   const token = dep?.record.params.courtToken;
   const locked = lockedAddress();
-  const juror = jurorOwner();
+  const juror = jurorsOf();
+  const jurorOf = (owner: string) => juror?.jurors.find((j) => j.keyHash === owner);
   const policy = token?.policyId;
   const name = token?.name;
 
@@ -89,7 +96,7 @@ export default function HoldersPanel() {
           </p>
           {juror && (
             <p className="small">
-              The operator stakes on purpose, and says so here: its juror votes in every court for what the named source shows. The faucet gives out at most {juror.perDay.toLocaleString("en-US")} court stake a day, so a crowd of new wallets can not outvote it within a day. The deployer key's stake was added when the court was set up and is a small part of the total now. This is a test court run by one operator; on a real deployment the token and the jurors would belong to the community.
+              The operator stakes on purpose, and says so here: {juror.jurors.length === 1 ? "its juror votes" : `${juror.jurors.length} jurors, each with its own key, vote`} in every court for what the named source shows{juror.jurors.length > 1 ? ", each reading it on its own" : ""}. The faucet gives out at most {juror.perDay.toLocaleString("en-US")} court stake a day, so a crowd of new wallets can not outvote them within a day. This is a test court run by one operator; on a real deployment the token and the jurors would belong to the community.
             </p>
           )}
           <table>
@@ -101,8 +108,8 @@ export default function HoldersPanel() {
                 <tr key={o.owner}>
                   <td>{i + 1}</td>
                   <td>
-                    {short(o.owner, 8)}
-                    <div className="small muted">{o.owner === deployerKey ? "Deployer key. " : ""}{juror && o.owner === juror.owner ? "Operator juror: votes in every court by what the named source shows. " : ""}{o.positions} position{o.positions === 1 ? "" : "s"}</div>
+                    {jurorOf(o.owner)?.address ? <a href={addressUrl(jurorOf(o.owner)!.address!)} target="_blank" rel="noreferrer">{short(o.owner, 8)}</a> : short(o.owner, 8)}
+                    <div className="small muted">{o.owner === deployerKey ? "Deployer key. " : ""}{jurorOf(o.owner) ? `Operator juror, votes in every court. Reads ${jurorOf(o.owner)!.reads}. ` : ""}{o.positions} position{o.positions === 1 ? "" : "s"}</div>
                   </td>
                   <td>{o.stake.toLocaleString("en-US")}</td>
                   <td>{o.percent.toFixed(2)}%</td>

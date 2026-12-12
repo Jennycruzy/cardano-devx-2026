@@ -1,5 +1,6 @@
 import {
   acceptDraftParts,
+  closePositionParts,
   createStakePositionParts,
   endVotingStageParts,
   type ProposalDatum,
@@ -196,6 +197,20 @@ export async function createStakePosition(
   );
   const out = built.outputs.find((o) => o.address === stakeAddress(ctx));
   return { built, position: out ? { txHash: built.txHash, outputIndex: out.outputIndex } : null };
+}
+
+/**
+ * Close a stake position the payer owns: its stake NFT is burned and all the
+ * court token it held comes back. Only a position with no running lock can close.
+ */
+export async function closeStakePosition(ctx: ProtocolContext, payer: Payer, position: Position, now?: number): Promise<BuiltTx> {
+  if (position.datum.owner.kind !== "key") throw new Error("only a position owned by a key can be closed here");
+  const validFrom = now ?? (await chainNow(ctx.fetcher));
+  return build(
+    ctx,
+    closePositionParts({ script: ctx.scripts.stake, stakeUtxo: position.utxo, owner: position.datum.owner, validFrom }),
+    payer,
+  );
 }
 
 /**

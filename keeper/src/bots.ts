@@ -21,7 +21,7 @@ import {
 } from "./questions.ts";
 import { answerable, batchDue, batchTimes, cancelByFor, matchable, MINUTE, recycleAmount, replayDue } from "./schedule.ts";
 import type { Runtime, Wallet } from "./runtime.ts";
-import type { Sources } from "./sources.ts";
+import { pricesFrom, type Sources } from "./sources.ts";
 
 type Log = (line: string) => void;
 
@@ -281,48 +281,61 @@ export async function recycleRound(rt: Runtime, log: Log): Promise<{ transient: 
 }
 
 /**
- * The juror: the keeper wallet holds court stake in several positions, and in
- * every court on a question these templates wrote it votes for what the named
- * source shows. It is an ordinary voter using the same builders as anyone, and
- * its weight is what keeps a handful of faucet wallets from deciding a court.
+ * The jurors: each juror wallet holds court stake, and in every court on a
+ * question these templates wrote it votes for what its own named source
+ * shows. Each is an ordinary voter using the same builders as anyone; their
+ * weight together is what keeps a handful of faucet wallets from deciding a
+ * court, and no one of them holds most of it. They vote side by side, each
+ * from its own wallet.
  */
 export async function jurorRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
-  const who = rt.wallets.keeper;
   try {
     const now = await nowOf(rt.ctx);
     // the vote's lower bound: the latest block's time, since a node checks a transaction against the slot after its tip
     const tip = await chainNow(rt.ctx.fetcher);
     const polls = await listPolls(rt.ctx);
     const questions = await listQuestions(rt.ctx);
-    const keyHash = keyHashOf(who.address);
     const settings = decodeCourtSettings((await findCourtSettings(rt.ctx)).output.plutusData!);
-    const voteAt = settings.thresholds.vote;
+    const open: { q: (typeof questions)[number]; poll: (typeof polls)[number]; kind: NonNullable<ReturnType<typeof parseQuestion>> }[] = [];
     for (const q of questions) {
       if (q.datum.state.kind !== "disputed") continue;
       const poll = polls.find((p) => p.id === (q.datum.state as { proposalId: string }).proposalId);
       if (poll === undefined || poll.datum.status.kind !== "Voting") continue;
-      const { votingEnd } = phases(poll.datum);
-      if (now + 30_000 >= votingEnd) continue;
+      if (now + 30_000 >= phases(poll.datum).votingEnd) continue;
       const kind = parseQuestion(q.datum.question.text);
-      if (kind === undefined) continue;
-      const truth = await decide(kind, now, sources);
-      if (truth === undefined) continue;
-      const mine = await findPositions(rt.ctx, keyHash);
-      // one position per poll: a position that already carries a lock for this poll has voted
-      if (mine.some((p) => p.datum.locks.some((l) => l.proposalId === poll.id))) continue;
-      const free = mine
-        .filter((p) => p.stake >= voteAt && p.datum.locks.every((l) => l.unlockTime <= tip))
-        .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
-      if (free === undefined) {
-        log(`juror: no free position to vote in ${q.id}`);
-        continue;
-      }
-      const { built } = await vote(rt.ctx, who.wallet, poll, free, OPTION_OF[truth.verdict], tip);
-      await rt.send(who, `juror-vote ${q.id} ${truth.verdict}`, built);
+      if (kind !== undefined) open.push({ q, poll, kind });
     }
+    if (open.length === 0) return { transient: false };
+    const results = await Promise.all(
+      rt.jurors.map(async ({ wallet: who, price }) => {
+        try {
+          const mine = await findPositions(rt.ctx, keyHashOf(who.address));
+          for (const { q, poll, kind } of open) {
+            // one position per poll: a position that already carries a lock for this poll has voted
+            if (mine.some((p) => p.datum.locks.some((l) => l.proposalId === poll.id))) continue;
+            const truth = await decide(kind, now, pricesFrom(sources, price));
+            if (truth === undefined) continue;
+            const free = mine
+              .filter((p) => p.stake >= settings.thresholds.vote && p.datum.locks.every((l) => l.unlockTime <= tip))
+              .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
+            if (free === undefined) {
+              log(`${who.name}: no free position to vote in ${q.id}`);
+              continue;
+            }
+            const { built } = await vote(rt.ctx, who.wallet, poll, free, OPTION_OF[truth.verdict], tip);
+            await rt.send(who, `juror-vote ${q.id} ${truth.verdict}`, built);
+            mine.splice(mine.indexOf(free), 1);
+          }
+          return false;
+        } catch (error) {
+          log(`${who.name}: ${errorText(error)}`);
+          return isTransient(error);
+        }
+      }),
+    );
+    return { transient: results.some(Boolean) };
   } catch (error) {
     log(`juror: ${errorText(error)}`);
     return { transient: isTransient(error) };
   }
-  return { transient: false };
 }
