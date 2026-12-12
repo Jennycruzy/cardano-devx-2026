@@ -4,6 +4,7 @@ party Disputer;
 party Keeper;
 party FeeCollector;
 party Sink;
+party Winner;
 
 type Verdict {
     Yes,
@@ -555,6 +556,267 @@ tx finalise_unchallenged(
     output {
         to: Keeper,
         amount: gas - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
+
+// Settle a disputed question by the court's verdict (Yes). The poll ends in
+// the same transaction: the poll is spent with EndProposal naming the
+// effect script for this verdict, the poll token is burned, and the effect
+// script runs as a withdraw-zero. `Winner` is the answerer when the verdict
+// equals the answer and the disputer otherwise; it is paid both bonds and the
+// reward less the fee.
+tx finalise_by_court_yes(
+    question_utxo: UtxoRef,
+    poll_utxo: UtxoRef,
+    token_name: Bytes,
+    poll_id: Bytes,
+    evidence_url: Bytes,
+    fee: Int,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::FinaliseByCourt {},
+    }
+
+    input poll {
+        from: Proposal,
+        ref: poll_utxo,
+        datum_is: ProposalDatum,
+        redeemer: ProposalRedeemer::EndProposal {
+            winner: MaybeHash::Some { value: current.terms.effect_yes, },
+        },
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    burn {
+        amount: AnyAsset(Proposal, poll_id, 1),
+        redeemer: ProposalTokenRedeemer::BurnProposal {},
+    }
+
+    cardano::withdrawal {
+        from: EffectYes,
+        amount: 0,
+        redeemer: (),
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::Yes {},
+                evidence_url: evidence_url,
+                how: Resolution::Court {},
+            },
+            ...current
+        },
+    }
+
+    output paid_winner {
+        to: Winner,
+        amount: Ada(2 * current.terms.bond + current.question.reward - fee),
+        datum: token_name,
+    }
+
+    output paid_fee {
+        to: FeeCollector,
+        amount: Ada(fee),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas + poll - AnyAsset(Proposal, poll_id, 1) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
+
+// Settle a disputed question by the court's verdict (No). The poll ends in
+// the same transaction: the poll is spent with EndProposal naming the
+// effect script for this verdict, the poll token is burned, and the effect
+// script runs as a withdraw-zero. `Winner` is the answerer when the verdict
+// equals the answer and the disputer otherwise; it is paid both bonds and the
+// reward less the fee.
+tx finalise_by_court_no(
+    question_utxo: UtxoRef,
+    poll_utxo: UtxoRef,
+    token_name: Bytes,
+    poll_id: Bytes,
+    evidence_url: Bytes,
+    fee: Int,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::FinaliseByCourt {},
+    }
+
+    input poll {
+        from: Proposal,
+        ref: poll_utxo,
+        datum_is: ProposalDatum,
+        redeemer: ProposalRedeemer::EndProposal {
+            winner: MaybeHash::Some { value: current.terms.effect_no, },
+        },
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    burn {
+        amount: AnyAsset(Proposal, poll_id, 1),
+        redeemer: ProposalTokenRedeemer::BurnProposal {},
+    }
+
+    cardano::withdrawal {
+        from: EffectNo,
+        amount: 0,
+        redeemer: (),
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::No {},
+                evidence_url: evidence_url,
+                how: Resolution::Court {},
+            },
+            ...current
+        },
+    }
+
+    output paid_winner {
+        to: Winner,
+        amount: Ada(2 * current.terms.bond + current.question.reward - fee),
+        datum: token_name,
+    }
+
+    output paid_fee {
+        to: FeeCollector,
+        amount: Ada(fee),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas + poll - AnyAsset(Proposal, poll_id, 1) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+    }
+}
+
+// Settle a disputed question by the court's verdict (Void). The poll ends in
+// the same transaction: the poll is spent with EndProposal naming the
+// effect script for this verdict, the poll token is burned, and the effect
+// script runs as a withdraw-zero. `Winner` is the answerer when the verdict
+// equals the answer and the disputer otherwise; it is paid both bonds and the
+// reward less the fee.
+tx finalise_by_court_void(
+    question_utxo: UtxoRef,
+    poll_utxo: UtxoRef,
+    token_name: Bytes,
+    poll_id: Bytes,
+    evidence_url: Bytes,
+    fee: Int,
+    since_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::FinaliseByCourt {},
+    }
+
+    input poll {
+        from: Proposal,
+        ref: poll_utxo,
+        datum_is: ProposalDatum,
+        redeemer: ProposalRedeemer::EndProposal {
+            winner: MaybeHash::Some { value: current.terms.effect_void, },
+        },
+    }
+
+    input gas {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Keeper,
+        min_amount: fees,
+    }
+
+    burn {
+        amount: AnyAsset(Proposal, poll_id, 1),
+        redeemer: ProposalTokenRedeemer::BurnProposal {},
+    }
+
+    cardano::withdrawal {
+        from: EffectVoid,
+        amount: 0,
+        redeemer: (),
+    }
+
+    output record {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(current.terms.record_ada),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::Void {},
+                evidence_url: evidence_url,
+                how: Resolution::Court {},
+            },
+            ...current
+        },
+    }
+
+    output paid_winner {
+        to: Winner,
+        amount: Ada(2 * current.terms.bond + current.question.reward - fee),
+        datum: token_name,
+    }
+
+    output paid_fee {
+        to: FeeCollector,
+        amount: Ada(fee),
+        datum: token_name,
+    }
+
+    output {
+        to: Keeper,
+        amount: gas + poll - AnyAsset(Proposal, poll_id, 1) - fees,
     }
 
     validity {
