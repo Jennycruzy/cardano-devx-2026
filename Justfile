@@ -49,6 +49,11 @@ test-keeper:
 keeper:
     @just -f keeper/Justfile run
 
+# --- Tx3 templates ---
+check-tx3:
+    @echo '{{BOLD + CYAN}}▶ tx3 · checking templates · trix{{NORMAL}}'
+    @just -f tx3/Justfile check
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

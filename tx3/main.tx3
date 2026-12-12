@@ -1,0 +1,273 @@
+party Requester;
+party Answerer;
+party Disputer;
+party Keeper;
+party FeeCollector;
+party Sink;
+
+type Verdict {
+    Yes,
+    No,
+    Void,
+}
+
+type Terms {
+    answer_window: Int,
+    bond: Int,
+    fee_bps: Int,
+    fee_address: Address,
+    effect_yes: Bytes,
+    effect_no: Bytes,
+    effect_void: Bytes,
+    max_court: Int,
+    sink_address: Address,
+    max_bet_per_bond_bps: Int,
+    record_ada: Int,
+}
+
+type AnswerSettings {
+    terms: Terms,
+}
+
+type Question {
+    text: Bytes,
+    source: Bytes,
+    event_time: Int,
+    void_rule: Bytes,
+    requester: Address,
+    reward: Int,
+    answer_by: Int,
+    cancel_by: Int,
+}
+
+type Resolution {
+    Unchallenged,
+    Court,
+    Expired,
+    Cancelled,
+}
+
+type State {
+    Open,
+    Answered {
+        answer: Verdict,
+        answerer: Address,
+        at: Int,
+        evidence_url: Bytes,
+    },
+    Disputed {
+        answer: Verdict,
+        answerer: Address,
+        disputer: Address,
+        at: Int,
+        evidence_url: Bytes,
+        proposal_id: Bytes,
+    },
+    Final {
+        answer: Verdict,
+        evidence_url: Bytes,
+        how: Resolution,
+    },
+}
+
+type AnswerDatum {
+    question: Question,
+    terms: Terms,
+    state: State,
+}
+
+type Action {
+    CancelAsk,
+    Answer {
+        answer: Verdict,
+        answerer: Address,
+        evidence_url: Bytes,
+    },
+    Dispute,
+    FinaliseUnchallenged,
+    FinaliseByCourt,
+    Expire,
+}
+
+type MintAction {
+    Ask { seed_ref: UtxoRef, },
+    Burn,
+}
+
+env {
+    settings_ref: UtxoRef,
+    answer_ref: UtxoRef,
+}
+
+policy Answer {
+    hash: 0x469cdee4b88bf15e4704c3f435436b52f179195c794e79280d2541c0,
+    ref: 0xea53b26ea823a6dadd88f320545dd4833dabbf12757631dbdbb6a3db436e9b33#0,
+}
+
+tx ask(
+    token_name: Bytes,
+    text: Bytes,
+    source: Bytes,
+    void_rule: Bytes,
+    event_time: Int,
+    answer_by: Int,
+    cancel_by: Int,
+    reward: Int,
+    seed: UtxoRef,
+) {
+    reference settings {
+        ref: settings_ref,
+        datum_is: AnswerSettings,
+    }
+
+    input seed_input {
+        ref: seed,
+        from: Requester,
+        min_amount: Ada(reward) + Ada(settings.terms.record_ada) + fees,
+    }
+
+    mint {
+        amount: AnyAsset(Answer, token_name, 1),
+        redeemer: MintAction::Ask { seed_ref: seed, },
+    }
+
+    collateral {
+        from: Requester,
+        min_amount: fees,
+    }
+
+    output question {
+        to: Answer,
+        amount: AnyAsset(Answer, token_name, 1) + Ada(reward) + Ada(settings.terms.record_ada),
+        datum: AnswerDatum {
+            question: Question {
+                text: text,
+                source: source,
+                event_time: event_time,
+                void_rule: void_rule,
+                requester: Requester,
+                reward: reward,
+                answer_by: answer_by,
+                cancel_by: cancel_by,
+            },
+            terms: settings.terms,
+            state: State::Open {},
+        },
+    }
+
+    output {
+        to: Requester,
+        amount: seed_input - Ada(reward) - Ada(settings.terms.record_ada) - fees,
+    }
+}
+
+// Cancel an open question that nobody has answered. The question token stays:
+// the record becomes Final (Cancelled, Void) and the reward returns to the
+// requester. The signature or the withdraw-zero authority of a script
+// requester is the `signers` block below; a script requester would need a
+// `cardano::withdrawal` block, which carries one fixed credential.
+tx cancel_ask(
+    question_utxo: UtxoRef,
+    token_name: Bytes,
+    until_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::CancelAsk {},
+    }
+
+    input gas {
+        from: Requester,
+        min_amount: fees,
+    }
+
+    collateral {
+        from: Requester,
+        min_amount: fees,
+    }
+
+    output record {
+        to: Answer,
+        amount: current - Ada(current.question.reward),
+        datum: AnswerDatum {
+            state: State::Final {
+                answer: Verdict::Void {},
+                evidence_url: "",
+                how: Resolution::Cancelled {},
+            },
+            ...current
+        },
+    }
+
+    output refund {
+        to: Requester,
+        amount: gas + Ada(current.question.reward) - fees,
+        datum: token_name,
+    }
+
+    signers {
+        Requester,
+    }
+
+    validity {
+        until_slot: until_slot,
+    }
+}
+
+// Answer a question: anyone locks exactly one bond with Yes, No or Void. The
+// whole validity range sits between the event time and the answer deadline,
+// and `at` is the upper bound, so an answer cannot be backdated.
+tx answer(
+    question_utxo: UtxoRef,
+    answer: Verdict,
+    evidence_url: Bytes,
+    since_slot: Int,
+    until_slot: Int,
+) {
+    input current {
+        from: Answer,
+        ref: question_utxo,
+        datum_is: AnswerDatum,
+        redeemer: Action::Answer {
+            answer: answer,
+            answerer: Answerer,
+            evidence_url: evidence_url,
+        },
+    }
+
+    input bond_funds {
+        from: Answerer,
+        min_amount: Ada(current.terms.bond) + fees,
+    }
+
+    collateral {
+        from: Answerer,
+        min_amount: fees,
+    }
+
+    output {
+        to: Answer,
+        amount: current + Ada(current.terms.bond),
+        datum: AnswerDatum {
+            state: State::Answered {
+                answer: answer,
+                answerer: Answerer,
+                at: slot_to_time(until_slot),
+                evidence_url: evidence_url,
+            },
+            ...current
+        },
+    }
+
+    output {
+        to: Answerer,
+        amount: bond_funds - Ada(current.terms.bond) - fees,
+    }
+
+    validity {
+        since_slot: since_slot,
+        until_slot: until_slot,
+    }
+}

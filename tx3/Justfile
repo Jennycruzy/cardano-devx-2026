@@ -1,0 +1,13 @@
+# Tx3 transaction templates for the protocol's main actions.
+# Needs the Tx3 toolchain (trix and tx3c); see README.md in this folder.
+
+# Type-check every template.
+check:
+    @trix check
+
+# Compile the templates to a protocol interface file (.tx3/ is not committed).
+build:
+    @trix build
+
+clean:
+    @rm -rf .tx3

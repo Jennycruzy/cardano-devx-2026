@@ -1,0 +1,7 @@
+[protocol]
+name = "standing-answer"
+version = "0.1.0"
+main = "main.tx3"
+
+[ledger]
+family = "cardano"
