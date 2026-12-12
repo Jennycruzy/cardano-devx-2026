@@ -142,6 +142,8 @@ export async function challengeAnswer({ p, signer, run }: Env, id: string): Prom
   // the draft must be accepted before it ends: do it at once
   await waitForPoll(p, pollId);
   const poll = need(await findPoll(p.ctx, pollId), "The court poll is not visible yet. Use Open the vote in a moment.");
+  // the keeper may already have opened it: nothing is left to do then
+  if (poll.datum.status.kind !== "Draft") return;
   await run("Open the vote", () => acceptDraft(p.ctx, signer.payer, poll));
 }
 

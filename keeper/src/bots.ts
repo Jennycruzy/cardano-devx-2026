@@ -4,7 +4,10 @@
 import { output } from "../../off-chain/src/node.ts";
 import { cancelBet, findBets, MIN_STAKE, offer, take } from "../../off-chain/src/bet.ts";
 import { nowOf, slotStart } from "../../off-chain/src/context.ts";
-import { answer, ask, cancelAsk, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
+import { answer, ask, cancelAsk, keyHashOf, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
+import { decodeCourtSettings } from "../../off-chain/src/dao-data.ts";
+import { OPTION_OF } from "../../off-chain/src/court.ts";
+import { findCourtSettings, findPositions, listPolls, phases, vote } from "../../off-chain/src/dao.ts";
 import { isTransient } from "./loop.ts";
 import {
   decide,
@@ -275,4 +278,49 @@ export async function recycleRound(rt: Runtime, log: Log): Promise<{ transient: 
     log(`recycle: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
     return { transient: isTransient(error) };
   }
+}
+
+/**
+ * The juror: the keeper wallet holds court stake in several positions, and in
+ * every court on a question these templates wrote it votes for what the named
+ * source shows. It is an ordinary voter using the same builders as anyone, and
+ * its weight is what keeps a handful of faucet wallets from deciding a court.
+ */
+export async function jurorRound(rt: Runtime, sources: Sources, log: Log): Promise<{ transient: boolean }> {
+  const who = rt.wallets.keeper;
+  try {
+    const now = await nowOf(rt.ctx);
+    const polls = await listPolls(rt.ctx);
+    const questions = await listQuestions(rt.ctx);
+    const keyHash = keyHashOf(who.address);
+    const settings = decodeCourtSettings((await findCourtSettings(rt.ctx)).output.plutusData!);
+    const voteAt = settings.thresholds.vote;
+    for (const q of questions) {
+      if (q.datum.state.kind !== "disputed") continue;
+      const poll = polls.find((p) => p.id === (q.datum.state as { proposalId: string }).proposalId);
+      if (poll === undefined || poll.datum.status.kind !== "Voting") continue;
+      const { votingEnd } = phases(poll.datum);
+      if (now + 30_000 >= votingEnd) continue;
+      const kind = parseQuestion(q.datum.question.text);
+      if (kind === undefined) continue;
+      const truth = await decide(kind, now, sources);
+      if (truth === undefined) continue;
+      const mine = await findPositions(rt.ctx, keyHash);
+      // one position per poll: a position that already carries a lock for this poll has voted
+      if (mine.some((p) => p.datum.locks.some((l) => l.proposalId === poll.id))) continue;
+      const free = mine
+        .filter((p) => p.stake >= voteAt && p.datum.locks.every((l) => l.unlockTime <= now))
+        .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
+      if (free === undefined) {
+        log(`juror: no free position to vote in ${q.id}`);
+        continue;
+      }
+      const { built } = await vote(rt.ctx, who.wallet, poll, free, OPTION_OF[truth.verdict], now);
+      await rt.send(who, `juror-vote ${q.id} ${truth.verdict}`, built);
+    }
+  } catch (error) {
+    log(`juror: ${String((error as { message?: unknown })?.message ?? error).split("\n")[0]}`);
+    return { transient: isTransient(error) };
+  }
+  return { transient: false };
 }

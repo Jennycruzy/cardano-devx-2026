@@ -9,6 +9,9 @@ export const MARGIN_MS = 5_000;
 /** How often the keeper looks again while a court step is due. */
 export const COURT_WATCH_MS = 3_000;
 
+/** How often the keeper looks while a vote is open. */
+export const JUROR_WATCH_MS = 15_000;
+
 /** A poll is late when its vote is over but nobody has closed it, or it is closed and its votes are not counted. */
 export const ALERT_AFTER_MS = 20_000;
 
@@ -113,6 +116,8 @@ export function nextDueIn(snapshot: Snapshot): number | undefined {
     if (s.kind === "disputed" && s.poll !== undefined) {
       const p = s.poll;
       // the count window is short: while a vote is waiting to be closed or counted, check every few seconds
+      // a vote is open: look often, so the juror votes soon after the court opens
+      if (p.status === "Voting" && now < p.votingEnd) due.push(now + JUROR_WATCH_MS - MARGIN_MS);
       if ((p.status === "Voting" && now >= p.votingEnd) || (p.status === "Tally" && p.pendingVotes > 0 && now < p.tallyEnd)) return COURT_WATCH_MS;
       due.push(p.status === "Draft" ? p.draftEnd : p.status === "Voting" ? p.votingEnd : p.tallyEnd);
     }

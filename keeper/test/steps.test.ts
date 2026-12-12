@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COURT_WATCH_MS, MARGIN_MS, courtAlerts, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
+import { COURT_WATCH_MS, JUROR_WATCH_MS, MARGIN_MS, courtAlerts, nextDueIn, overdueAt, pickSteps, type BetView, type PollView, type QuestionView, type Step } from "../src/steps.ts";
 
 const NOW = 2_000_000_000_000;
 const WINDOW = 600_000;
@@ -119,7 +119,7 @@ describe("when the next step is due", () => {
 
   it("is the soonest of several clocks", () => {
     const a = question("a", { kind: "answered", at: NOW - WINDOW + 40_000 });
-    const p = poll({ status: "Voting", votingEnd: NOW + 15_000 });
+    const p = poll({ status: "Draft", draftEnd: NOW + 15_000 });
     expect(nextDueIn(snap([a, disputed(p)]))).toBe(15_000 + MARGIN_MS);
   });
 
@@ -146,6 +146,10 @@ describe("the court's short windows", () => {
   it("looks again every few seconds while a vote is over and not closed, or closed and not counted", () => {
     expect(nextDueIn(snap(poll({ status: "Voting", votingEnd: NOW - 1_000, tallyEnd: NOW + 100_000 })))).toBe(COURT_WATCH_MS);
     expect(nextDueIn(snap(poll({ status: "Tally", pendingVotes: 1, tallyEnd: NOW + 100_000 })))).toBe(COURT_WATCH_MS);
+  });
+
+  it("looks often while a vote is open, so the juror votes soon after the court opens", () => {
+    expect(nextDueIn(snap(poll({ status: "Voting", votingEnd: NOW + 600_000, tallyEnd: NOW + 700_000 })))).toBe(JUROR_WATCH_MS);
   });
 
   it("puts the court's steps before the rest", () => {

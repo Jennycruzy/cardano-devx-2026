@@ -2,7 +2,7 @@
 
 import { readConfig } from "./config.ts";
 import { keeperRound } from "./keeper.ts";
-import { answerBotRound, matchBotRound, questionBotRound, recycleRound, replayBotRound } from "./bots.ts";
+import { answerBotRound, jurorRound, matchBotRound, questionBotRound, recycleRound, replayBotRound } from "./bots.ts";
 import { runForever } from "./loop.ts";
 import { connect } from "./runtime.ts";
 import { liveSources } from "./sources.ts";
@@ -21,8 +21,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => { 
 // they never wait behind the bots, whose rounds can take minutes when a batch of questions is asked.
 const keeping = async () => {
   const kept = await keeperRound(rt, log);
+  const juror = await jurorRound(rt, sources, log);
   if (config.once) stopping = true;
-  return { transient: kept.transient, ...(kept.wakeInMs !== undefined && { wakeInMs: kept.wakeInMs }) };
+  return { transient: kept.transient || juror.transient, ...(kept.wakeInMs !== undefined && { wakeInMs: kept.wakeInMs }) };
 };
 
 const bots = async () => {
