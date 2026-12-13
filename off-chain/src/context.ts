@@ -43,7 +43,7 @@ export type Timing = {
 export const PUBLIC_TIMING: Timing = {
   answerTtlMs: 240_000,
   disputeTtlMs: 180_000,
-  disputeLeadMs: 60_000,
+  disputeLeadMs: 90_000,
   takeTtlMs: 240_000,
   proposeTtlMs: 240_000,
   takeLeadMs: 600_000,

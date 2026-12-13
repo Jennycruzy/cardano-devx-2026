@@ -19,7 +19,7 @@ describe("how long a challenge stays valid", () => {
 
   it("stops at the last slot before the window shuts when less than the dispute window is left", () => {
     // the validator takes a challenge only if its upper bound is strictly before the window's end
-    for (const left of [179_000, 120_000, 90_500, 60_000]) {
+    for (const left of [179_000, 120_000, 90_500, 90_000]) {
       const until = disputeUntil(ctx, END - left, END);
       expect(until).toBeLessThan(END);
       expect(until).toBe(END - 1000);
@@ -33,7 +33,7 @@ describe("how long a challenge stays valid", () => {
   });
 
   it("is refused with plain words when too little time is left for a block", () => {
-    expect(() => disputeUntil(ctx, END - 59_999, END)).toThrow(/too late to challenge: the challenge window shuts in 60 s/);
+    expect(() => disputeUntil(ctx, END - 89_999, END)).toThrow(/too late to challenge: the challenge window shuts in 90 s/);
     expect(() => disputeUntil(ctx, END + 5_000, END)).toThrow(/shuts in 0 s/);
   });
 

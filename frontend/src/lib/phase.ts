@@ -28,8 +28,8 @@ export const SKEW_MS = 0;
 
 /**
  * Challenges stop this long before the challenge window shuts: a challenge
- * must reach a block before the window's end, and preprod makes a block about
- * every 20 seconds.
+ * must reach a block before the window's end. Preprod makes a block about
+ * every 20 seconds, with gaps of two minutes now and then.
  */
 export const CHALLENGE_LEAD_MS = PUBLIC_TIMING.disputeLeadMs;
 
@@ -41,7 +41,7 @@ export function challengeBy(datum: AnswerDatum): number | undefined {
 
 /** What the page says once it is too late to challenge. */
 export const TOO_LATE_TO_CHALLENGE =
-  "Too late to challenge this one: a challenge has to reach a block before the window shuts, so challenges stop a minute before the end.";
+  "Too late to challenge this one: a challenge has to reach a block before the window shuts, so challenges stop 90 seconds before the end.";
 
 export function phaseOf(datum: AnswerDatum, poll: Poll | undefined, wallNow: number, skew = SKEW_MS): Phase {
   const now = wallNow - skew;

@@ -16,7 +16,7 @@ import { FAUCET_URL } from "../config";
 import { phaseOf } from "../lib/phase";
 import { isFree, pickFor, pickForVote, positionsToLock } from "../lib/positions";
 import type { Protocol } from "../chain/protocol";
-import { confirm } from "../chain/tx";
+import { confirm, explain } from "../chain/tx";
 import type { Signer } from "./state";
 
 // One function per button. Each builds with the off-chain package and hands the
@@ -151,11 +151,22 @@ export async function challengeAnswer({ p, signer, run }: Env, id: string): Prom
     "Challenging uses one court stake position and voting needs another. Lock court stake first, so you can do both.",
   );
   let pollId = "";
-  await run("Challenge answer", async () => {
-    const r = await dispute(p.ctx, signer.payer, id, position, await chainClock(p));
-    pollId = r.pollId;
-    return r.built;
-  });
+  const q = await requireQuestion(p.ctx, id);
+  const windowEnd = q.datum.state.kind === "answered" ? q.datum.state.at + q.datum.terms.answerWindow : undefined;
+  try {
+    // sent again until a block takes it, or given up once the chain passes the window's end, when no block can take it
+    await run("Challenge answer", async () => {
+      const r = await dispute(p.ctx, signer.payer, id, position, await chainClock(p));
+      pollId = r.pollId;
+      return [r.built];
+    }, windowEnd);
+  } catch (e) {
+    const still = await findQuestion(p.ctx, id).catch(() => undefined);
+    if (windowEnd !== undefined && still?.datum.state.kind === "answered" && (await chainClock(p)) >= windowEnd) {
+      throw new Error(explain(new Error("no block took the challenge before the window shut")));
+    }
+    throw e;
+  }
   // the draft must be accepted before it ends: do it at once
   await waitForPoll(p, pollId);
   const poll = need(await findPoll(p.ctx, pollId), "The court poll is not visible yet. Use Open the vote in a moment.");

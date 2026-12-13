@@ -111,22 +111,22 @@ describe("the end of the challenge window", () => {
   const end = T0 + 600_000;
   const at = (now: number, wallNow?: number) =>
     actionsFor(ctx({ phase: "challengeable", now, wallNow, challengeBy: challengeBy(answered) })).find((a) => a.id === "challenge")!;
-  it("stops challenges a minute before the window shuts, so the last one can still reach a block", () => {
-    expect(CHALLENGE_LEAD_MS).toBe(60_000);
-    expect(challengeBy(answered)).toBe(end - 60_000);
+  it("stops challenges 90 seconds before the window shuts, so the last one can still reach a block", () => {
+    expect(CHALLENGE_LEAD_MS).toBe(90_000);
+    expect(challengeBy(answered)).toBe(end - 90_000);
     expect(at(end - 179_000).enabled).toBe(true);
-    expect(at(end - 60_001).enabled).toBe(true);
-    expect(at(end - 60_000).enabled).toBe(false);
-    expect(at(end - 60_000).why).toBe(TOO_LATE_TO_CHALLENGE);
+    expect(at(end - 90_001).enabled).toBe(true);
+    expect(at(end - 90_000).enabled).toBe(false);
+    expect(at(end - 90_000).why).toBe(TOO_LATE_TO_CHALLENGE);
     expect(at(end - 1).enabled).toBe(false);
   });
   it("reads the later of the chain's clock and the browser's", () => {
-    expect(at(end - 120_000, end - 30_000).enabled).toBe(false);
-    expect(at(end - 120_000, end - 90_000).enabled).toBe(true);
+    expect(at(end - 150_000, end - 60_000).enabled).toBe(false);
+    expect(at(end - 150_000, end - 120_000).enabled).toBe(true);
   });
   it("counts down to the last moment to challenge, then to the window's end", () => {
-    expect(deadlineOf(answered, undefined, "challengeable", end - 100_000)).toMatchObject({ at: end - 60_000, label: "left to challenge" });
-    expect(deadlineOf(answered, undefined, "challengeable", end - 30_000)).toMatchObject({ at: end, total: 60_000, label: "too late to challenge; the window shuts" });
+    expect(deadlineOf(answered, undefined, "challengeable", end - 100_000)).toMatchObject({ at: end - 90_000, label: "left to challenge" });
+    expect(deadlineOf(answered, undefined, "challengeable", end - 30_000)).toMatchObject({ at: end, total: 90_000, label: "too late to challenge; the window shuts" });
   });
   it("has no cutoff for a question that is not answered", () => {
     expect(challengeBy(datum({ kind: "open" }))).toBeUndefined();
