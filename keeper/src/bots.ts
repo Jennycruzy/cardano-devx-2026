@@ -7,6 +7,7 @@ import { chainNow, nowOf, slotStart } from "../../off-chain/src/context.ts";
 import { answer, ask, cancelAsk, keyHashOf, listQuestions, payerAddress, type QuestionUtxo } from "../../off-chain/src/questions.ts";
 import { decodeCourtSettings } from "../../off-chain/src/dao-data.ts";
 import { OPTION_OF } from "../../off-chain/src/court.ts";
+import { votingPosition } from "./court.ts";
 import { findCourtSettings, findPositions, listPolls, phases, vote } from "../../off-chain/src/dao.ts";
 import { errorText, isTransient } from "./loop.ts";
 import {
@@ -315,15 +316,14 @@ export async function jurorRound(rt: Runtime, sources: Sources, log: Log): Promi
             if (mine.some((p) => p.datum.locks.some((l) => l.proposalId === poll.id))) continue;
             const truth = await decide(kind, now, pricesFrom(sources, price));
             if (truth === undefined) continue;
-            const free = mine
-              .filter((p) => p.stake >= settings.thresholds.vote && p.datum.locks.every((l) => l.unlockTime <= tip))
-              .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
+            const free = votingPosition(mine, poll.id, settings.thresholds.vote);
             if (free === undefined) {
-              log(`${who.name}: no free position to vote in ${q.id}`);
+              log(`${who.name}: no position to vote with in ${q.id}`);
               continue;
             }
             const { built } = await vote(rt.ctx, who.wallet, poll, free, OPTION_OF[truth.verdict], tip);
             await rt.send(who, `juror-vote ${q.id} ${truth.verdict}`, built);
+            // the vote spent the position: its next state is read in the next round
             mine.splice(mine.indexOf(free), 1);
           }
           return false;

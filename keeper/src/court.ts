@@ -69,3 +69,18 @@ export function forgivingDeps(raw: { tipTime(): Promise<number>; seen(txHash: st
     ...(log && { log }),
   };
 }
+
+/** What the keeper needs to know of a juror's stake position to pick it for a vote. */
+export type JurorPosition = { stake: bigint; datum: { locks: { proposalId: string; unlockTime: number }[] } };
+
+/**
+ * The position a juror votes with in poll `pollId`: its largest one that has
+ * not voted in that poll. A lock left by a vote in another court does not
+ * stop it (the court library takes one vote per position per poll), so a
+ * juror's whole stake votes in every court, even when courts overlap.
+ */
+export function votingPosition<P extends JurorPosition>(mine: readonly P[], pollId: string, voteThreshold: bigint): P | undefined {
+  return mine
+    .filter((p) => p.stake >= voteThreshold && !p.datum.locks.some((l) => l.proposalId === pollId))
+    .sort((a, b) => (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0))[0];
+}

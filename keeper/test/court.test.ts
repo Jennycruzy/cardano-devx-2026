@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { closeThenCount, countNow, forgivingDeps, type CourtDeps, type Signable } from "../src/court.ts";
+import { closeThenCount, countNow, forgivingDeps, votingPosition, type CourtDeps, type Signable } from "../src/court.ts";
 
 // A simulated test network: blocks at given times, and a pool that checks a
 // transaction against the slot after the latest block, as a node does.
@@ -115,5 +115,22 @@ describe("the keeper closing a court", () => {
     expect(await deps.tipTime()).toBe(1_000);
     expect(await deps.tipTime()).toBe(3_000);
     expect(await deps.seen("x")).toBe(false);
+  });
+});
+
+describe("the position a juror votes with", () => {
+  const pos = (stake: bigint, ...locks: string[]) => ({ stake, datum: { locks: locks.map((proposalId) => ({ proposalId, unlockTime: 9e15 })) } });
+  it("is the whole stake, even while it is locked by a vote in another court", () => {
+    const whole = pos(9_000n, "court-a");
+    expect(votingPosition([whole], "court-b", 100n)).toBe(whole);
+  });
+  it("never votes twice in the same court", () => {
+    expect(votingPosition([pos(9_000n, "court-a")], "court-a", 100n)).toBeUndefined();
+  });
+  it("takes the largest position that can vote, and none under the vote threshold", () => {
+    const small = pos(50n);
+    const big = pos(3_000n);
+    expect(votingPosition([small, big], "p", 100n)).toBe(big);
+    expect(votingPosition([small], "p", 100n)).toBeUndefined();
   });
 });
