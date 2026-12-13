@@ -59,6 +59,34 @@ const Pic = {
   ),
 };
 
+const SCAN = "https://preprod.cardanoscan.io/transaction/";
+const RUN = [
+  { at: "21:31", what: "Bot answers, wrong on purpose", tag: "YES", kind: "no", tx: "826c7f34b3d2f75d2f754ee033da94ceca804f89c8d70384e6f8587cf2ed5550" },
+  { at: "21:43", what: "Challenged with a 100 ADA bond", tag: "NO", kind: "yes", tx: "484987e98aec2aaaae7679cd08659eec36189b578484f09cc28bb1737387ba42" },
+  { at: "21:58", what: "Court votes, counted in one block", tag: "NO", kind: "yes", tx: "e38c6f16a881c7901ab8de72339da542bad4e97a601bdcf13f887ac593b78bb3" },
+  { at: "22:02", what: "Settled on chain", tag: "PAID", kind: "yes", tx: "62005974c4e34ad0247f24d151e378c88174d1cb63a75f00d6eb1468daa5e0f3" },
+];
+
+function CourtCard() {
+  return (
+    <aside className="courtcard" aria-label="A recorded court run">
+      <span className="chip">Recorded court run · 12 Dec 2026</span>
+      <p className="cc-q">Was Cardano preprod block 5521920 made at or before 21:30 UTC?</p>
+      <ol className="cc-steps">
+        {RUN.map((r, i) => (
+          <li key={r.at} style={{ animationDelay: `${0.5 + i * 0.35}s` }}>
+            <span className="cc-at">{r.at}</span>
+            <a href={SCAN + r.tx} target="_blank" rel="noreferrer">{r.what}</a>
+            <span className={`cc-tag ${r.kind}`}>{r.tag}</span>
+          </li>
+        ))}
+      </ol>
+      <div className="cc-paid"><span>Paid to the challenger</span><b>258.8 ADA</b></div>
+      <p className="small muted" style={{ margin: 0 }}>Cardano preprod test network. Times in UTC. Each step links to its transaction.</p>
+    </aside>
+  );
+}
+
 export default function Landing() {
   return (
     <>
@@ -76,6 +104,8 @@ export default function Landing() {
 
       <main>
         <section className="hero wrap">
+          <div className="hero-grid">
+          <div className="hero-copy">
           <h1>Bet on a fact. Nobody holds the answer key.</h1>
           <p className="lead">
             Back YES or NO on a plain question with anyone. The answer is posted with money behind it,
@@ -88,6 +118,9 @@ export default function Landing() {
           <p className="proof">
             {PROOF} <a href={DEFILLAMA_HACKS} target="_blank" rel="noreferrer">DefiLlama hacks list</a>
           </p>
+          </div>
+          <CourtCard />
+          </div>
         </section>
 
         <section className="section wash">
