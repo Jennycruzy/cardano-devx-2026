@@ -49,6 +49,8 @@ export default function HoldersPanel() {
   const locked = lockedAddress();
   const juror = jurorsOf();
   const jurorOf = (owner: string) => juror?.jurors.find((j) => j.keyHash === owner);
+  // the court stake script holds every voter's locked tokens; the voting weight above splits it by owner
+  const stakeAt = dep?.record.scripts?.stake?.address;
   const policy = token?.policyId;
   const name = token?.name;
 
@@ -59,10 +61,10 @@ export default function HoldersPanel() {
     if (KOIOS_TOKEN) headers.authorization = `Bearer ${KOIOS_TOKEN}`;
     fetch(`${KOIOS_URL}/asset_addresses?_asset_policy=${policy}&_asset_name=${name}`, { headers })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((rows: HolderRow[]) => live && setShares(holderShares(rows, 8, locked ? [locked] : [])))
+      .then((rows: HolderRow[]) => live && setShares(holderShares(rows, 8, locked ? [locked] : [], stakeAt ? [stakeAt] : [])))
       .catch(() => live && setFailed(true));
     return () => { live = false; };
-  }, [policy, name, locked]);
+  }, [policy, name, locked, stakeAt]);
 
   const ctx = protocol?.ctx;
   useEffect(() => {
@@ -96,7 +98,7 @@ export default function HoldersPanel() {
           </p>
           {juror && (
             <p className="small">
-              The operator stakes on purpose, and says so here: {juror.jurors.length === 1 ? "its juror votes" : `${juror.jurors.length} jurors, each with its own key, vote`} in every court for what the named source shows{juror.jurors.length > 1 ? ", each reading it on its own" : ""}. The faucet gives out at most {juror.perDay.toLocaleString("en-US")} court stake a day, so a crowd of new wallets can not outvote them within a day. This is a test court run by one operator; on a real deployment the token and the jurors would belong to the community.
+              The operator stakes on purpose, and says so here: {juror.jurors.length === 1 ? "its juror votes" : `${juror.jurors.length} jurors, each with its own key, vote`} in every court with all of their stake, for what the named source shows{juror.jurors.length > 1 ? ", each reading it on its own" : ""}. The faucet gives out at most {juror.perDay.toLocaleString("en-US")} court stake a day, so a crowd of new wallets can not outvote them within a day. This is a test court run by one operator; on a real deployment the token and the jurors would belong to the community.
             </p>
           )}
           <table>
@@ -129,7 +131,7 @@ export default function HoldersPanel() {
           </p>
           {locked && shares.locked > 0n && shares.largestVoting && (
             <p>
-              Set aside the {shares.locked.toLocaleString("en-US")} tokens locked forever, and the <b>largest holder that can vote</b> has {shares.largestVoting.quantity.toLocaleString("en-US")}: <b>{shares.largestVotingOfSupply.toFixed(2)}%</b> of the supply, or <b>{shares.largestVotingOfVoting.toFixed(2)}%</b> of the {(shares.total - shares.locked).toLocaleString("en-US")} that can still move.
+              Set aside the {shares.locked.toLocaleString("en-US")} tokens locked forever{shares.pooled > 0n ? <>, and the {shares.pooled.toLocaleString("en-US")} in the court stake script, which belong to the voters who locked them (split by owner under Voting weight above)</> : null}. The <b>largest single wallet</b> then holds {shares.largestVoting.quantity.toLocaleString("en-US")}: <b>{shares.largestVotingOfSupply.toFixed(2)}%</b> of the supply, or <b>{shares.largestVotingOfVoting.toFixed(2)}%</b> of the {(shares.total - shares.locked).toLocaleString("en-US")} that can still move.
             </p>
           )}
           <table>

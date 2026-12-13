@@ -52,7 +52,7 @@ Suggestion: a test helper that takes a passing transaction and a mutation, and f
 
 ### 8. Starter removal is manual
 
-What happened: the scaffold carries a sample gift card contract, its helpers and its spec. Removing it meant touching the on-chain folder, the off-chain bindings, the tests and the docs ([`f74382c`](https://github.com/Jennycruzy/cardano-devx-2026/commit/f74382c)).
+What happened: the scaffold carries a sample gift card contract, its helpers and its spec. Removing it meant touching the on-chain folder, the off-chain bindings, the tests and the docs ([`f74382c`](https://github.com/Jennycruzy/standing-answer/commit/f74382c)).
 
 Suggestion: a `just remove-sample` task, or keep the sample in one folder that can be deleted whole.
 

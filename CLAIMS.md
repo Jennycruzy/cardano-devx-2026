@@ -6,7 +6,7 @@ Every claim made in the README, the app and [SECURITY.md](SECURITY.md), with wha
 - **Live link**: open a page or a transaction on the preprod chain.
 - **Modelled**: a test or a simulation shows it; it has not been observed on a public chain, or it depends on how the hosted app is run.
 
-Numbers were checked on 11 December 2026: counts from CI run [48847950575](https://github.com/Jennycruzy/cardano-devx-2026/actions/runs/48847950575) (commit `a722cef`) and local runs, chain data from Koios (preprod). Transaction links open in a browser; Cardanoscan refuses scripted requests, so the same transactions were also read through Koios `tx_info`.
+Numbers were checked on 11 December 2026: counts from CI run [48847950575](https://github.com/Jennycruzy/standing-answer/actions/runs/48847950575) (commit `a722cef`) and local runs, chain data from Koios (preprod). Transaction links open in a browser; Cardanoscan refuses scripted requests, so the same transactions were also read through Koios `tx_info`.
 
 ## The idea
 
@@ -30,7 +30,7 @@ Numbers were checked on 11 December 2026: counts from CI run [48847950575](https
 | Off-chain builders and the protocol on a simulated chain: 100 tests. | 100 passed locally (see "Counts re-run"). | Reproducible: `cd off-chain && npm test` |
 | Devnet end-to-end on Yaci: 19 scenarios pass in CI. | CI log: `test/devnet.integration.test.ts (19 tests)`, listing each scenario by name. It needs Yaci DevKit and Java 21 and cannot run on a small machine. | Live link (CI run); Reproducible with Yaci |
 | Frontend: Vitest tests pass. Keeper and bots: Vitest tests pass. | Frontend 101; keeper 102 (see "Counts re-run"). | Reproducible: `just test-frontend test-keeper` |
-| CI runs `just build` and `just test`, including the devnet part. | [`.github/workflows/test.yml`](.github/workflows/test.yml) sets `CARDANO_INIT_REQUIRE_DEVNET: "1"`; run [49021094205](https://github.com/Jennycruzy/cardano-devx-2026/actions/runs/49021094205) passed. | Live link |
+| CI runs `just build` and `just test`, including the devnet part. | [`.github/workflows/test.yml`](.github/workflows/test.yml) sets `CARDANO_INIT_REQUIRE_DEVNET: "1"`; run [49021094205](https://github.com/Jennycruzy/standing-answer/actions/runs/49021094205) passed. | Live link |
 | Every negative test changes exactly one thing from a passing baseline, so it can only fail for that one reason. | Pattern in `on-chain/lib/standing_answer/*.ak` (`..._works` baseline next to each `..._fails`). We removed the guard for the tests rewritten in commits `3515f71` and `4995e72` and saw them fail. We did not re-run that removal for every test in the repository. | Reproducible by reading; the removal check is Modelled |
 | SECURITY.md: each attack row names a test that fails if its fix is removed. | The test names in the table exist in the repository. The removal check above applies. | Reproducible: search each name with `grep -rn` |
 
@@ -94,7 +94,7 @@ Numbers were checked on 11 December 2026: counts from CI run [48847950575](https
 
 ## Counts re-run
 
-Run on 12 December 2026 on the current main branch; the devnet scenarios in CI run [49021094205](https://github.com/Jennycruzy/cardano-devx-2026/actions/runs/49021094205):
+Run on 12 December 2026 on the current main branch; the devnet scenarios in CI run [49021094205](https://github.com/Jennycruzy/standing-answer/actions/runs/49021094205):
 
 | Suite | Result |
 |---|---|

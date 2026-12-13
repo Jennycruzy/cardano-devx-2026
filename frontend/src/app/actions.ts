@@ -17,6 +17,7 @@ import { phaseOf } from "../lib/phase";
 import { isFree, pickFor, pickForVote, positionsToLock } from "../lib/positions";
 import type { Protocol } from "../chain/protocol";
 import { confirm, explain } from "../chain/tx";
+import { voteKey } from "../chain/court";
 import type { Signer } from "./state";
 
 // One function per button. Each builds with the off-chain package and hands the
@@ -195,7 +196,13 @@ export async function castVote({ p, signer, run }: Env, poll: Poll, verdict: Ver
   }
   need(position, "You need court stake to vote. Use Get test ADA and court stake first; a position already voting elsewhere cannot vote again.");
   const chosen = position!;
-  await run(`Vote ${verdict.toUpperCase()}`, async () => (await vote(p.ctx, signer.payer, poll, chosen, OPTION_OF[verdict])).built);
+  const hash = await run(`Vote ${verdict.toUpperCase()}`, async () => (await vote(p.ctx, signer.payer, poll, chosen, OPTION_OF[verdict])).built);
+  // the question page links the visitor's own vote, which leaves no trace on the question itself
+  try {
+    localStorage.setItem(voteKey(poll.id), hash);
+  } catch {
+    // storage is off: the page shows the vote while it is still uncounted
+  }
 }
 
 export async function hasVoted(p: Protocol, poll: Poll, keyHash: string): Promise<boolean> {

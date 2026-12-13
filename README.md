@@ -2,7 +2,7 @@
 
 **Bet on a fact. Nobody holds the answer key.**
 
-[![test](https://github.com/Jennycruzy/cardano-devx-2026/actions/workflows/test.yml/badge.svg)](https://github.com/Jennycruzy/cardano-devx-2026/actions/workflows/test.yml)
+[![test](https://github.com/Jennycruzy/standing-answer/actions/workflows/test.yml/badge.svg)](https://github.com/Jennycruzy/standing-answer/actions/workflows/test.yml)
 
 For reviewers: [JUDGES.md](JUDGES.md) is a 10-minute path, [CLAIMS.md](CLAIMS.md) lists every claim and how to check it, [FEEDBACK.md](FEEDBACK.md) holds our notes on the tools.
 
@@ -23,7 +23,7 @@ A moment from the app: Ama and Kofi disagree about whether ADA will close above 
 - Live app (Cardano preprod, no wallet extension needed): https://bet.38-49-216-59.sslip.io/
 - Replay a faked result: https://bet.38-49-216-59.sslip.io/app/replay
 - Live board kept by the keeper: https://bet.38-49-216-59.sslip.io/app
-- CI (build, every test, and the devnet end-to-end run): [test workflow](https://github.com/Jennycruzy/cardano-devx-2026/actions/workflows/test.yml)
+- CI (build, every test, and the devnet end-to-end run): [test workflow](https://github.com/Jennycruzy/standing-answer/actions/workflows/test.yml)
 - Protocol documents: [`spec/`](spec/README.md). Attack, fix and test table: [`SECURITY.md`](SECURITY.md)
 
 ## Judges: start here
@@ -166,11 +166,15 @@ The three jurors are run by the operator, each on its own key, and each votes in
 
 | Voting ended (UTC) | Closed and counted, same block | Count window ended | Settled | Paid to the challenger |
 |---|---|---|---|---|
-| 21:25:23 | 21:25:45: [close `0b79f2a114`](https://preprod.cardanoscan.io/transaction/0b79f2a1144aece64fbd9d949655a5288fd35e34722cfae8f3e4e3c83168b48a), [count `bb7f7c4b26`](https://preprod.cardanoscan.io/transaction/bb7f7c4b269f02fb6ab4da200a90f0a82cbd8c49a27002a8c902075b75d6d62b) | 21:27:23 | 21:29:15: [`31e66c212a`](https://preprod.cardanoscan.io/transaction/31e66c212ac5468f9d677a4ca8b827df8fc31d6455bd93559fcaae761241f322) | 258.8 ADA |
-| 21:26:42 | 21:27:31: [close `820ba6f6d8`](https://preprod.cardanoscan.io/transaction/820ba6f6d8352bcf375e4377fcd08c68ee456834f099854df70a68b5a129e680), [count `741b103728`](https://preprod.cardanoscan.io/transaction/741b10372801a30437cd19321022b465ced41501c5f1f7a050e84bc88a44ad81) | 21:28:42 | 21:30:25: [`0ed9ad5bce`](https://preprod.cardanoscan.io/transaction/0ed9ad5bceba79a18151939c4691e0596fa828a7b98b094591df1791516f8044) | 258.8 ADA |
-| 21:58:30 | 21:58:41: [close `e38c6f16a8`](https://preprod.cardanoscan.io/transaction/e38c6f16a881c7901ab8de72339da542bad4e97a601bdcf13f887ac593b78bb3), [count `32f310aa6a`](https://preprod.cardanoscan.io/transaction/32f310aa6ab5e6f6457d01695ed8495e5e43d6d52ce5424014c1209badbeb983) | 22:00:30 | 22:02:36: [`62005974c4`](https://preprod.cardanoscan.io/transaction/62005974c4e34ad0247f24d151e378c88174d1cb63a75f00d6eb1468daa5e0f3) | 258.8 ADA |
+| 12 Dec 21:25:23 | 21:25:45: [close `0b79f2a114`](https://preprod.cardanoscan.io/transaction/0b79f2a1144aece64fbd9d949655a5288fd35e34722cfae8f3e4e3c83168b48a), [count `bb7f7c4b26`](https://preprod.cardanoscan.io/transaction/bb7f7c4b269f02fb6ab4da200a90f0a82cbd8c49a27002a8c902075b75d6d62b) | 21:27:23 | 21:29:15: [`31e66c212a`](https://preprod.cardanoscan.io/transaction/31e66c212ac5468f9d677a4ca8b827df8fc31d6455bd93559fcaae761241f322) | 258.8 ADA |
+| 12 Dec 21:26:42 | 21:27:31: [close `820ba6f6d8`](https://preprod.cardanoscan.io/transaction/820ba6f6d8352bcf375e4377fcd08c68ee456834f099854df70a68b5a129e680), [count `741b103728`](https://preprod.cardanoscan.io/transaction/741b10372801a30437cd19321022b465ced41501c5f1f7a050e84bc88a44ad81) | 21:28:42 | 21:30:25: [`0ed9ad5bce`](https://preprod.cardanoscan.io/transaction/0ed9ad5bceba79a18151939c4691e0596fa828a7b98b094591df1791516f8044) | 258.8 ADA |
+| 12 Dec 21:58:30 | 21:58:41: [close `e38c6f16a8`](https://preprod.cardanoscan.io/transaction/e38c6f16a881c7901ab8de72339da542bad4e97a601bdcf13f887ac593b78bb3), [count `32f310aa6a`](https://preprod.cardanoscan.io/transaction/32f310aa6ab5e6f6457d01695ed8495e5e43d6d52ce5424014c1209badbeb983) | 22:00:30 | 22:02:36: [`62005974c4`](https://preprod.cardanoscan.io/transaction/62005974c4e34ad0247f24d151e378c88174d1cb63a75f00d6eb1468daa5e0f3) | 258.8 ADA |
+| 13 Dec 14:15:02 | 14:15:52: [close `2ff293c92e`](https://preprod.cardanoscan.io/transaction/2ff293c92ea0c2d5a9b760a948a67869fd77c9e8500dd2a29cf7cc490e395ee0), [count `94bc7d61b7`](https://preprod.cardanoscan.io/transaction/94bc7d61b7b1cd5fbc544ed9c1dee825a4cc107b12c0cdb656043b64ad3011e0) | 14:17:02 | 14:17:46: [`a13ba8f039`](https://preprod.cardanoscan.io/transaction/a13ba8f039c67ac84fda5419a5962a270130214f40a12035498154ba889d6f60) | 258.8 ADA |
+| 13 Dec 15:21:25 | 15:21:42: [close `3b41fc7f3d`](https://preprod.cardanoscan.io/transaction/3b41fc7f3d5ab7f5c861b336f46f28f551bb0052785a2500c2b13fdb159b432d), [count `4cce7d7255`](https://preprod.cardanoscan.io/transaction/4cce7d7255557abab6a05b1d750cb357188199d969f0903ff40a0b711b549263) | 15:23:25 | 15:25:18: [`6ee54548d5`](https://preprod.cardanoscan.io/transaction/6ee54548d5c902220a6a4f5d0235f0c184c536fb9faba6828bbe066a4602b684) | 258.8 ADA |
+| 13 Dec 16:14:05 | 16:14:21: [close `15898a881b`](https://preprod.cardanoscan.io/transaction/15898a881b9181770cd815bc819d282e60d93bd43c87a0d5209f3f75cd2cd87f), [count `2d931733d8`](https://preprod.cardanoscan.io/transaction/2d931733d83b2b77a8edbda3cc87d9f5c7309068520d576d4b8ba38074894d99) | 16:16:05 | 16:17:54: [`2ef9d60204`](https://preprod.cardanoscan.io/transaction/2ef9d60204bbbc9d90e314ae6e57176cf5715f937abe4dfeb6943bfc2369233b) | 258.8 ADA |
+| 13 Dec 16:31:00 | 16:32:16: [close `67a4465474`](https://preprod.cardanoscan.io/transaction/67a44654742492e38a5daf6dc3b59049c9035ee12721c33831f839368ae0f592), [count `e4165fb9c5`](https://preprod.cardanoscan.io/transaction/e4165fb9c5c2fa946ad4ac72366c85f95adfcd40887dc4532358cec98f3a146a) | 16:33:00 | 16:35:19: [`26fd4f4aa6`](https://preprod.cardanoscan.io/transaction/26fd4f4aa6c2a960168477dd610d5eeabd0a9dd276625cfb5dda9fe5a2387112) | 258.8 ADA |
 
-The third court was voted on by the three juror keys, each with its own price source; the first two came before the split, with one juror key.
+The third court was voted on by the three juror keys, each with its own price source; the first two came before the split, with one juror key. The 13 December rows, in order: a first-time visitor's court (a new browser wallet made on the replay page; nothing pressed after the vote); a challenge sent with 2 min 14 s left and taken 1 min 31 s before the challenge window shut, its validity stopping at the window's end; the first court after each juror's stake went into one position, where the vote read NO 27,200 (three jurors at 9,000 and the challenger's 200); and a court opened by another new wallet that locked its court stake with one press, again NO 27,200. The jurors voted 3,000 each in the first two and 9,000 each in the last two.
 
 ## Why this works the way it does on Cardano
 

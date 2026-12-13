@@ -30,7 +30,7 @@ describe("who holds the court", () => {
     expect(holderShares(rows, 5).count).toBe(12);
   });
   it("is empty when nobody holds any", () => {
-    expect(holderShares([])).toEqual({ total: 0n, count: 0, top: [], largest: 0, locked: 0n, largestVoting: undefined, largestVotingOfSupply: 0, largestVotingOfVoting: 0 });
+    expect(holderShares([])).toEqual({ total: 0n, count: 0, top: [], largest: 0, locked: 0n, pooled: 0n, largestVoting: undefined, largestVotingOfSupply: 0, largestVotingOfVoting: 0 });
   });
   it("sets aside the addresses nobody can spend from, and finds the largest holder that can vote", () => {
     const h = holderShares(
@@ -47,5 +47,21 @@ describe("who holds the court", () => {
     expect(h.largestVoting?.address).toBe("a");
     expect(h.largestVotingOfSupply).toBe(6);
     expect(h.largestVotingOfVoting).toBe(60);
+  });
+  it("does not count a script that pools many owners' stake as one holder", () => {
+    const h = holderShares(
+      [
+        { payment_address: "burnt", quantity: "9000" },
+        { payment_address: "stake script", quantity: "700" },
+        { payment_address: "a", quantity: "200" },
+        { payment_address: "b", quantity: "100" },
+      ],
+      8,
+      ["burnt"],
+      ["stake script"],
+    );
+    expect(h.pooled).toBe(700n);
+    expect(h.largestVoting?.address).toBe("a");
+    expect(h.largestVotingOfVoting).toBe(20);
   });
 });

@@ -12,7 +12,7 @@ import { betsOn, pollOf, type Snapshot } from "../chain/snapshot";
 import type { Protocol } from "../chain/protocol";
 import type { AssetTx } from "../chain/provider";
 import { tokenUrl } from "../config";
-import { courtDecisionTx } from "../chain/court";
+import { courtDecisionTx, openedVoteTx, pollHistory, voteKey } from "../chain/court";
 import { ada, short, utc } from "../lib/format";
 import { deadlineOf, PHASE_LABEL, phaseOf, type Phase } from "../lib/phase";
 import { timelineOf } from "../lib/timeline";
@@ -43,6 +43,34 @@ export function useTxHistory(protocol: Protocol, id: string, refreshKey: string)
   return txs;
 }
 
+/** The links a court step shows besides the decision: the transaction that opened the vote, and this browser's own vote. */
+function useCourtLinks(protocol: Protocol, challenge: string | undefined, poll: Poll | undefined, keyHash: string | undefined, refreshKey: string) {
+  const [links, setLinks] = useState<{ opened?: string; mine?: string }>({});
+  useEffect(() => {
+    let live = true;
+    if (!challenge) return;
+    (async () => {
+      const h = await pollHistory(protocol, challenge);
+      if (!h) return;
+      // a poll still in its draft has not opened its vote
+      const opened = poll?.datum.status.kind === "Draft" ? undefined : openedVoteTx(h.hashes, challenge);
+      let mine: string | undefined;
+      try {
+        mine = localStorage.getItem(voteKey(h.pollId)) ?? undefined;
+      } catch {
+        mine = undefined;
+      }
+      if (!mine && keyHash) {
+        const votes = await findVotes(protocol.ctx, h.pollId).catch(() => []);
+        mine = votes.find((v) => v.datum.stakeOwner.kind === "key" && v.datum.stakeOwner.hash === keyHash)?.utxo.input.txHash;
+      }
+      if (live) setLinks({ opened, mine });
+    })().catch(() => undefined);
+    return () => { live = false; };
+  }, [protocol, challenge, poll, keyHash, refreshKey]);
+  return links;
+}
+
 function useCourtTx(protocol: Protocol, txs: AssetTx[], settled: boolean) {
   const [hash, setHash] = useState<string | undefined>();
   const challenge = txs[2]?.hash;
@@ -65,6 +93,9 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
   const txs = useTxHistory(protocol, q.id, state.kind + q.utxo.input.txHash);
   const steps = timelineOf(state);
   const courtTx = useCourtTx(protocol, txs, state.kind === "final" && state.how === "court");
+  const signer = useWallet().signer;
+  const courtRan = state.kind === "disputed" || (state.kind === "final" && state.how === "court");
+  const courtLinks = useCourtLinks(protocol, courtRan ? txs[2]?.hash : undefined, poll, signer?.keyHash, state.kind + q.utxo.input.txHash + (poll?.utxo.input.txHash ?? ""));
   const hashFor = (i: number | undefined) => (i === undefined ? undefined : txs[i]?.hash);
   // when the index lists fewer transactions than steps, the last one is the question's own output
   const current = q.utxo.input.txHash;
@@ -109,6 +140,8 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
                   <b>{s.title}{s.key === "answered" && (state.kind === "answered" || state.kind === "disputed") ? `: ${state.answer.toUpperCase()}` : ""}</b>
                   {s.detail && <span className="small muted">{s.detail}</span>}
                   {s.key === "court" && poll && <CourtLine poll={poll} protocol={protocol} phase={phase} />}
+                  {s.key === "court" && courtLinks.opened && <div className="small">Vote opened <TxLink hash={courtLinks.opened} /></div>}
+                  {s.key === "court" && courtLinks.mine && <div className="small">Your vote <TxLink hash={courtLinks.mine} /></div>}
                   {hash && s.status !== "todo" && s.status !== "skip" && <div className="small">Transaction <TxLink hash={hash} /></div>}
                   {s.key === "final" && state.kind === "final" && <div className="small muted">{howText(state.how)}</div>}
                 </li>

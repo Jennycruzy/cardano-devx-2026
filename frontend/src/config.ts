@@ -13,6 +13,6 @@ export const txUrl = (hash: string) => `${EXPLORER}/transaction/${hash}`;
 export const addressUrl = (address: string) => `${EXPLORER}/address/${address}`;
 export const tokenUrl = (unit: string) => `${EXPLORER}/token/${unit}`;
 
-export const REPO_URL = "https://github.com/Jennycruzy/cardano-devx-2026";
+export const REPO_URL = "https://github.com/Jennycruzy/standing-answer";
 export const repoDoc = (path: string) => `${REPO_URL}/blob/main/${path}`;
 export const DEFILLAMA_HACKS = "https://defillama.com/hacks";

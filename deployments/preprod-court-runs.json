@@ -112,6 +112,218 @@
       "paidToChallenger": "258.8 ADA",
       "bond": "100 ADA",
       "note": "Voted on by the three juror keys, each with its own price source"
+    },
+    {
+      "question": {
+        "id": "468ece96486f58587b68ea361df27d53ed9b6911c5c36bf800b2765b80d7ff73",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5524532 created at or before 13:49 UTC on 2026-12-13?",
+        "answered": "yes",
+        "sourceShows": "no"
+      },
+      "challenger": "addr_test1qq980xfvln4d57vde9svjpd574fxm0xqc9wzydlv6q3ekzy7n6vtsrt22cev0ac7snzh227kqx9cp9lpqhk2pkuerxksuq4grd",
+      "transactions": {
+        "answer": "ee6bce7bb1cc72e50a845efcefb25461dcb031c21bec4d1ed0ce047855c43133",
+        "challenge": "066a34bdc12adc15a427b0c8fd0572e2d78a663c765bdd403743fdfdc74cc1ba",
+        "openTheVote": "47892f6831bb8145fd7d0fd1ca1ce0270f1401c3f68e934c2cf7278231b22fbd",
+        "challengerVote": "641ebff1b344470b3931f2922d49de749ad4a1dce7647de5846c206d2e62c737",
+        "otherVotes": [
+          "2bd21d7d56b48db1a34c109637b8c83780ace173552102e6e9800b99517bf7b1",
+          "eb642e9566807f5e64964d451ab3218a34c0f78d20119a3739d394734b4edd2e",
+          "fe373b37200323c9f5bcb5c51ab5354172ef77c75514c2e93d4881c9095aefa6"
+        ],
+        "closeTheVote": "2ff293c92ea0c2d5a9b760a948a67869fd77c9e8500dd2a29cf7cc490e395ee0",
+        "count": [
+          "94bc7d61b7b1cd5fbc544ed9c1dee825a4cc107b12c0cdb656043b64ad3011e0"
+        ],
+        "settle": "a13ba8f039c67ac84fda5419a5962a270130214f40a12035498154ba889d6f60"
+      },
+      "times": {
+        "challengeWindowEnd": "2026-12-13T14:12:08.000Z",
+        "challengedInBlockAt": "2026-12-13T14:00:00.000Z",
+        "votingEnd": "2026-12-13T14:15:02.000Z",
+        "closedInBlockAt": "2026-12-13T14:15:52.000Z",
+        "countedInBlockAt": [
+          "2026-12-13T14:15:52.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-13T14:17:02.000Z",
+        "settledInBlockAt": "2026-12-13T14:17:46.000Z"
+      },
+      "blocks": {
+        "close": 5524607,
+        "count": [
+          5524607
+        ],
+        "settle": 5524610
+      },
+      "votes": {
+        "no": 9200,
+        "yes": 0,
+        "void": 0
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA",
+      "note": "A first-time visitor's court: a new browser wallet made on /app/replay, funded by the faucet, challenged and voted NO; nothing was pressed after the vote. The three juror keys voted 3,000 each, before each juror's stake was put in one position."
+    },
+    {
+      "question": {
+        "id": "c31036e878e11fc0067c7eed0f660151432b86b39b50a95026858d763774ed24",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5524685 created at or before 14:43 UTC on 2026-12-13?",
+        "answered": "yes",
+        "sourceShows": "no"
+      },
+      "challenger": "addr_test1qrkpmaltzx24vnke4r6g487xfj4ce5ncjcl0shl8mesmes0a2eavfv278uwjr87s76qz0pf93p2jmd8w87yhyhrwkdls7wtcpg",
+      "transactions": {
+        "answer": "ceba3cb6a51cac24084ecdb9f18278d14fc726154518d533250270a0fb86a9c7",
+        "challenge": "5befec0a355038c73e7f39ef298e86607842c57202e41328ba049eab28e27407",
+        "openTheVote": "55abd60184104c113efb3f22234f2c561b7e76d9bf80dd902f721e4291573f17",
+        "challengerVote": "6b0e202f3fd757550383801415a3d0ee5e8787346b8a24cf4209861d3b332b3f",
+        "otherVotes": [
+          "349b4e3eb4e811ae55c420d48f1a516361cb266ea385eb128825d90f3124281b",
+          "645769bbc8c1279e71c7b80690a5f69ecb2ba43d679e049037219ae1d2c10c6e",
+          "77307ffe0d8c04444faf2cb77d161a12710396412e09a8fd93c1090d7cc3fd65"
+        ],
+        "closeTheVote": "3b41fc7f3d5ab7f5c861b336f46f28f551bb0052785a2500c2b13fdb159b432d",
+        "count": [
+          "4cce7d7255557abab6a05b1d750cb357188199d969f0903ff40a0b711b549263"
+        ],
+        "settle": "6ee54548d5c902220a6a4f5d0235f0c184c536fb9faba6828bbe066a4602b684"
+      },
+      "times": {
+        "challengeWindowEnd": "2026-12-13T15:08:26.000Z",
+        "challengedInBlockAt": "2026-12-13T15:06:55.000Z",
+        "votingEnd": "2026-12-13T15:21:25.000Z",
+        "closedInBlockAt": "2026-12-13T15:21:42.000Z",
+        "countedInBlockAt": [
+          "2026-12-13T15:21:42.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-13T15:23:25.000Z",
+        "settledInBlockAt": "2026-12-13T15:25:18.000Z"
+      },
+      "blocks": {
+        "close": 5524777,
+        "count": [
+          5524777
+        ],
+        "settle": 5524791
+      },
+      "votes": {
+        "no": 9200,
+        "yes": 0,
+        "void": 0
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA",
+      "note": "Challenged from a new browser wallet 1 min 31 s before the challenge window shut: the challenge's validity stopped at the window's end, so the chain took it. The three juror keys voted 3,000 each, before each juror's stake was put in one position."
+    },
+    {
+      "question": {
+        "id": "e99b8772b9edccff68902438bd7dae2a5bbdea24449ca4074c10128cc825a3cd",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5524870 created at or before 15:53 UTC on 2026-12-13?",
+        "answered": "yes",
+        "sourceShows": "no"
+      },
+      "challenger": "addr_test1qrkpmaltzx24vnke4r6g487xfj4ce5ncjcl0shl8mesmes0a2eavfv278uwjr87s76qz0pf93p2jmd8w87yhyhrwkdls7wtcpg",
+      "transactions": {
+        "answer": "617f39f1887212b72b7ffcb5a1089a74a409ae163ceeb64318e420f699404235",
+        "challenge": "43181721cb73b61009df8cfda193a13aa0385b7594c3595266e79de53e6cf045",
+        "openTheVote": "ea94cfe5f9c0823fa3d2b85b7ff372dacb7055e5959d04eb2954fc2890fb6aa2",
+        "challengerVote": "492513a2b3157b91e0ebd876dc5bd939465b1881834f55a83c1834367fd8f317",
+        "otherVotes": [
+          "31cf925b78acebea8b0a62c5c5c1786e7b6dc6ed0190567b5010641c8e2c1cb6",
+          "35e7b99dbc2ac59e0171a6c1914383b9ba18a0fc36fae3432acecc96c25d48db",
+          "8c799447fa3b51cf108329f162a293cc1f8e41ed5e198a8b184914d317e78a78"
+        ],
+        "closeTheVote": "15898a881b9181770cd815bc819d282e60d93bd43c87a0d5209f3f75cd2cd87f",
+        "count": [
+          "2d931733d83b2b77a8edbda3cc87d9f5c7309068520d576d4b8ba38074894d99"
+        ],
+        "settle": "2ef9d60204bbbc9d90e314ae6e57176cf5715f937abe4dfeb6943bfc2369233b"
+      },
+      "times": {
+        "challengeWindowEnd": "2026-12-13T16:08:15.000Z",
+        "challengedInBlockAt": "2026-12-13T15:58:47.000Z",
+        "votingEnd": "2026-12-13T16:14:05.000Z",
+        "closedInBlockAt": "2026-12-13T16:14:21.000Z",
+        "countedInBlockAt": [
+          "2026-12-13T16:14:21.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-13T16:16:05.000Z",
+        "settledInBlockAt": "2026-12-13T16:17:54.000Z"
+      },
+      "blocks": {
+        "close": 5524924,
+        "count": [
+          5524924
+        ],
+        "settle": 5524929
+      },
+      "votes": {
+        "no": 27200,
+        "yes": 0,
+        "void": 0
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA",
+      "note": "The first court after each juror's stake was put in one position: each juror voted its whole 9,000, and the page showed NO 27,200 (three jurors and the challenger's 200)."
+    },
+    {
+      "question": {
+        "id": "a64851884bace4fcdc394a155b142cf41e6195b8291047e92dfa1ca5b85c5402",
+        "text": "Demo: faked result \u2014 Was Cardano preprod block 5524905 created at or before 16:09 UTC on 2026-12-13?",
+        "answered": "yes",
+        "sourceShows": "no"
+      },
+      "challenger": "addr_test1qqe5pzaxj27d7ncu93nwzktgpnrnrt43y2ku087f3290c7k85yetjcaked0p4lz484dk05p9rxrchv72xg7yy3knyafq799m3m",
+      "transactions": {
+        "answer": "50f76ac6521a152c4515dd43f28c247a456af1d106fe9f360aa922c8618e93b1",
+        "challenge": "2b671da7fad1b30b51af0ccaa850ea98c839fcc675030d3692d68adbd5938f09",
+        "openTheVote": "b6647ae071fd3cca2c49d95497c8cf2d4bebad02a04d16b023d8291180faa590",
+        "challengerVote": "501487faa4011f86332db73dafadabc29a67fc91fd32a81bb2608bfd3a98154a",
+        "otherVotes": [
+          "3b5d02632d7c5cbef1571308fc6d1d6252175b7975dffb73ff5a04c8d1defbf2",
+          "7016ea76f980ad743a9680874f1c01c89d188074bad7df57026cc8d9d4b46ff0",
+          "d699fa2d61a546fa18507cece14ce8b4700c5b3d364b1686dbba8c2c42b81feb"
+        ],
+        "closeTheVote": "67a44654742492e38a5daf6dc3b59049c9035ee12721c33831f839368ae0f592",
+        "count": [
+          "e4165fb9c5c2fa946ad4ac72366c85f95adfcd40887dc4532358cec98f3a146a"
+        ],
+        "settle": "26fd4f4aa6c2a960168477dd610d5eeabd0a9dd276625cfb5dda9fe5a2387112"
+      },
+      "times": {
+        "challengeWindowEnd": "2026-12-13T16:24:24.000Z",
+        "challengedInBlockAt": "2026-12-13T16:16:31.000Z",
+        "votingEnd": "2026-12-13T16:31:00.000Z",
+        "closedInBlockAt": "2026-12-13T16:32:16.000Z",
+        "countedInBlockAt": [
+          "2026-12-13T16:32:16.000Z"
+        ],
+        "sameBlock": true,
+        "countEnd": "2026-12-13T16:33:00.000Z",
+        "settledInBlockAt": "2026-12-13T16:35:19.000Z"
+      },
+      "blocks": {
+        "close": 5524979,
+        "count": [
+          5524979
+        ],
+        "settle": 5524986
+      },
+      "votes": {
+        "no": 27200,
+        "yes": 0,
+        "void": 0
+      },
+      "verdict": "no",
+      "paidToChallenger": "258.8 ADA",
+      "bond": "100 ADA",
+      "note": "Challenged from a new browser wallet whose court stake was locked with one press (three transactions in one block, 5524763); each juror voted its whole 9,000."
     }
   ]
 }

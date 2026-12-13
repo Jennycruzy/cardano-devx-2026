@@ -13,7 +13,8 @@ import { ada, short } from "../lib/format";
 import { courtWinnings } from "../lib/reward";
 import { findExactPayout, type Payout } from "../chain/payout";
 import { questionUnit } from "@off/questions";
-import { deadlineOf, phaseOf } from "../lib/phase";
+import { challengeBy, deadlineOf, phaseOf } from "../lib/phase";
+import { minutesUntil, nextFakeAt, tooLateFor } from "../lib/replay";
 import { isRealSource } from "../lib/testRuns";
 import { healthLine, readKeeperHealth, type KeeperHealth } from "../chain/health";
 import { BLOCKFROST_KEY, KOIOS_URL } from "../config";
@@ -71,9 +72,9 @@ function Live({ protocol, snapshot, now }: { protocol: Protocol; snapshot: Snaps
       <div className="panel">
         <div className="row spread"><h2 style={{ margin: 0 }}>Live question</h2><Chip kind="warn">Demo bot, labelled</Chip></div>
         {!q ? (
-          <p className="muted" style={{ marginTop: 12 }}>The bot has no wrong answer waiting right now. A new one is posted regularly, so check back soon{past.length > 0 ? ", or open a past run below" : ""}.</p>
+          <p className="muted" style={{ marginTop: 12 }}>The bot has no wrong answer waiting right now. {(() => { const at = nextFakeAt(snapshot.questions, now); return at !== undefined ? `The next one comes in about ${minutesUntil(at, now)} minute${minutesUntil(at, now) === 1 ? "" : "s"}` : "A new one is posted every few minutes, so check back soon"; })()}{past.length > 0 ? ", or open a past run below" : ""}.</p>
         ) : (
-          <Run q={q} others={fakes} pick={setPicked} snapshot={snapshot} protocol={protocol} now={now} />
+          <Run q={q} others={fakes} pick={setPicked} snapshot={snapshot} protocol={protocol} now={now} nextAt={nextFakeAt(snapshot.questions, now)} />
         )}
       </div>
       <KeeperLine protocol={protocol} now={now} />
@@ -108,7 +109,7 @@ function KeeperLine({ protocol, now }: { protocol: Protocol; now: number }) {
   );
 }
 
-function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; others: QuestionUtxo[]; pick: (id: string) => void; snapshot: Snapshot; protocol: Protocol; now: number }) {
+function Run({ q, others, pick, snapshot, protocol, now, nextAt }: { q: QuestionUtxo; others: QuestionUtxo[]; pick: (id: string) => void; snapshot: Snapshot; protocol: Protocol; now: number; nextAt: number | undefined }) {
   const w = useWallet();
   const say = useToast();
   const { datum } = q;
@@ -127,6 +128,15 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
   // stake counts whether it still sits in the wallet or is already locked for voting
   const staked = (w.balances?.court ?? 0n) > 0n || locked;
   const challenged = s.kind === "disputed";
+  // too late for this wrong answer: say when the next one comes, before the visitor spends the time setting up
+  const by = challengeBy(datum);
+  const late = phase === "challengeable" && by !== undefined && tooLateFor(by, now, !!w.signer && funded && locked);
+  const next = nextAt !== undefined
+    ? `The next one comes in about ${minutesUntil(nextAt, now)} minute${minutesUntil(nextAt, now) === 1 ? "" : "s"}.`
+    : "A new one comes every few minutes.";
+  const lateNote = now >= (by ?? Infinity)
+    ? `Too late to challenge this one: challenges stop 90 seconds before the window shuts. ${next}`
+    : `Too little time left on this one to set up a wallet and challenge it. ${next} You can get the wallet ready now.`;
   const steps: { title: string; done: boolean; body: React.ReactNode }[] = [
     {
       title: "Get a wallet, test ADA and court stake",
@@ -136,7 +146,7 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
         : <span className="small muted">Done. Locking the stake for voting is one click in the court panel below.</span>,
     },
     { title: "Look at the claim", done: challenged, body: <span className="small">The bot says <b>{"answer" in s ? s.answer.toUpperCase() : ""}</b>. Open the source and check the claim yourself: <SourceLink source={datum.question.source} />.</span> },
-    { title: "Challenge it", done: challenged, body: <span className="small muted">Your bond matches the bot's {ada(datum.terms.bond)}.</span> },
+    { title: "Challenge it", done: challenged, body: late ? <span className="small"><b>{lateNote}</b></span> : <span className="small muted">Your bond matches the bot's {ada(datum.terms.bond)}.</span> },
     { title: "Vote for what the source shows", done: phase === "court-endable" || phase === "court-tally" || phase === "court-closable", body: <span className="small muted">Your locked court stake is your vote's weight.</span> },
     { title: "The court settles it", done: false, body: <span className="small muted">Anyone can run the closing steps. Whoever is right takes both bonds.</span> },
   ];
@@ -149,6 +159,7 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
         {"evidenceUrl" in s && s.evidenceUrl && <a href={s.evidenceUrl} target="_blank" rel="noreferrer">Bot's evidence</a>}
         {dl && <span className="row"><Ring remaining={dl.at - now} total={dl.total} /><span className="small muted">{dl.label}</span></span>}
       </div>
+      {late && <div className="note" role="status" style={{ marginBottom: 12 }}>{lateNote}</div>}
       <ol className="timeline">
         {steps.map((st, i) => (
           <li key={st.title} className={st.done ? "done" : i === at ? "now" : ""}>
