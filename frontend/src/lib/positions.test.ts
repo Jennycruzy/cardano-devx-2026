@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { courtReady, isFree, pickFor, pickForVote } from "./positions";
+import { CLAIM_DISPUTE, CLAIM_VOTE } from "@off/court-token";
+import { courtReady, isFree, pickFor, pickForVote, positionsToLock } from "./positions";
 
 const pos = (stake: bigint, ...unlock: number[]) => ({ stake, datum: { locks: unlock.map((unlockTime) => ({ unlockTime })) } });
 
@@ -37,5 +38,16 @@ describe("court readiness", () => {
   });
   it("does not count a position that is locked by a running court", () => {
     expect(courtReady([pos(100n), pos(200n, 900)], need, 500).challenge).toBe(false);
+  });
+});
+
+describe("what one press of Lock court stake makes", () => {
+  const t = { create: 100n, vote: 100n };
+  it("both positions for a new wallet, so it can challenge and then vote", () => {
+    expect(positionsToLock([], t)).toEqual([CLAIM_DISPUTE, CLAIM_VOTE]);
+  });
+  it("only the one that is missing", () => {
+    expect(positionsToLock([{ stake: CLAIM_DISPUTE }], t)).toEqual([CLAIM_VOTE]);
+    expect(positionsToLock([{ stake: CLAIM_DISPUTE }, { stake: CLAIM_VOTE }], t)).toEqual([]);
   });
 });

@@ -7,7 +7,6 @@ import {
   tallyChained, vote, winnerOf, type Poll,
 } from "@off/dao";
 import { decodeCourtSettings } from "@off/dao-data";
-import { CLAIM_DISPUTE, CLAIM_VOTE } from "@off/court-token";
 import type { Question, Verdict } from "@off/data";
 import { OPTION_OF } from "@off/court";
 import { slotCeil } from "@off/context";
@@ -15,7 +14,7 @@ import { slotCeil } from "@off/context";
 import { findSpend } from "../chain/payout";
 import { FAUCET_URL } from "../config";
 import { phaseOf } from "../lib/phase";
-import { isFree, pickFor, pickForVote } from "../lib/positions";
+import { isFree, pickFor, pickForVote, positionsToLock } from "../lib/positions";
 import type { Protocol } from "../chain/protocol";
 import { confirm } from "../chain/tx";
 import type { Signer } from "./state";
@@ -108,23 +107,35 @@ export async function courtThresholds(p: Protocol) {
   return decodeCourtSettings(settings.output.plutusData!).thresholds;
 }
 
-/** Lock the claimed court tokens into two stake positions: one to challenge with, one to vote with. */
+/**
+ * Lock the claimed court tokens into the stake positions the wallet lacks: one
+ * to challenge with, one to vote with. The library makes one position per
+ * transaction, and each is seeded from a plain-ADA output, so the wallet first
+ * sets apart one such output per position; all of it is built at once, signed
+ * together and sent as one chain, from one press.
+ */
 export async function lockCourtStake({ p, signer, run }: Env): Promise<void> {
   const have = await findPositions(p.ctx, signer.keyHash);
-  const amounts: bigint[] = [];
-  const t = await courtThresholds(p);
-  if (!have.some((x) => x.stake >= t.create)) amounts.push(CLAIM_DISPUTE);
-  if (!have.some((x) => x.stake >= t.vote && x.stake !== CLAIM_DISPUTE)) amounts.push(CLAIM_VOTE);
-  // Each position is paid for from a plain-lovelace output, and the change of the one before
-  // carries the remaining court tokens, so a plain output is set apart before each.
-  for (const amount of amounts) {
-    const snap = await p.ctx.builder.readPayer(signer.payer);
-    if (!snap.utxos.some((u) => Object.keys(u.value).length === 1 && BigInt(u.value.lovelace ?? 0) >= 5_000_000n)) {
-      await run("Prepare wallet", () => p.ctx.builder.build([output({ address: signer.address, value: { lovelace: 10_000_000n } })], { payer: signer.payer }));
+  const amounts = positionsToLock(have, await courtThresholds(p));
+  if (amounts.length === 0) return;
+  await run("Lock court stake", async () => {
+    const prepare = await p.ctx.builder.build(
+      amounts.map(() => output({ label: "seed", address: signer.address, value: { lovelace: SEED_LOVELACE } })),
+      { payer: signer.payer },
+    );
+    const seeds = prepare.outputs.filter((o) => o.label === "seed").map((o) => ({ txHash: o.txHash, outputIndex: o.outputIndex }));
+    const chain: BuiltTx[] = [prepare];
+    for (const [i, amount] of amounts.entries()) {
+      // each position takes its own seed and leaves the later ones alone
+      const { built } = await createStakePosition(p.ctx, signer.payer, amount, chain, seeds.slice(i + 1));
+      chain.push(built);
     }
-    await run("Lock court stake", async () => (await createStakePosition(p.ctx, signer.payer, amount)).built);
-  }
+    return chain;
+  });
 }
+
+/** ADA set apart to seed each stake position; it ends up in the position and comes back when it closes. */
+const SEED_LOVELACE = 10_000_000n;
 
 /** Challenge an answer, then open the vote straight away. */
 export async function challengeAnswer({ p, signer, run }: Env, id: string): Promise<void> {

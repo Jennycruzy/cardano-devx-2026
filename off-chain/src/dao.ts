@@ -19,6 +19,7 @@ import {
   pubKeyAddress,
   serializeAddressObj,
   toMeshUtxo,
+  utxosAfter,
   type UTxO,
 } from "@meshsdk/core";
 
@@ -172,15 +173,23 @@ export function winnerOf(datum: ProposalDatum): number | null {
 /**
  * Lock `tokens` of the court token in a new stake position owned by the
  * payer's key. A transaction can create only one position (the library's
- * stake policy mints exactly one NFT per transaction).
+ * stake policy mints exactly one NFT per transaction). `after` names
+ * transactions sent just before this one and not in a block yet: the position
+ * is built on the wallet as they leave it. `spare` names plain outputs kept
+ * for later positions: they are neither the seed nor spent to pay.
  */
 export async function createStakePosition(
   ctx: ProtocolContext,
   payer: Payer,
   tokens: bigint,
+  after: readonly BuiltTx[] = [],
+  spare: readonly { txHash: string; outputIndex: number }[] = [],
 ): Promise<{ built: BuiltTx; position: { txHash: string; outputIndex: number } | null }> {
   const snapshot = await ctx.builder.readPayer(payer);
-  const seed = snapshot.utxos.find((u) => Object.keys(u.value).length === 1);
+  const kept = (u: { txHash: string; outputIndex: number }) => spare.some((x) => x.txHash === u.txHash && x.outputIndex === u.outputIndex);
+  // every output the earlier transactions pay to this wallet, set-apart seeds included, not only their change
+  const utxos = after.length > 0 ? utxosAfter(snapshot.utxos, after, (o) => o.address === snapshot.changeAddress) : snapshot.utxos;
+  const seed = utxos.find((u) => Object.keys(u.value).length === 1 && !kept(u));
   if (seed === undefined) throw new Error("the payer has no plain-lovelace output to seed a position");
   const keyHash = keyHashOf(snapshot.changeAddress);
   const built = await build(
@@ -194,6 +203,8 @@ export async function createStakePosition(
       networkId: ctx.networkId,
     }),
     payer,
+    spare.length > 0 ? (u) => !kept(u) : undefined,
+    after,
   );
   const out = built.outputs.find((o) => o.address === stakeAddress(ctx));
   return { built, position: out ? { txHash: built.txHash, outputIndex: out.outputIndex } : null };

@@ -1,5 +1,7 @@
 // Which of a person's court stake positions to use for which job.
 
+import { CLAIM_DISPUTE, CLAIM_VOTE } from "@off/court-token";
+
 export type PositionLike = { stake: bigint; datum: { locks: { unlockTime: number }[] } };
 
 /** A position is free when none of its locks is still running. */
@@ -37,4 +39,12 @@ export function courtReady<T extends PositionLike>(
     challenge: toChallenge !== undefined && pickForVote(positions, need.vote, now, toChallenge) !== undefined,
     vote: pickForVote(positions, need.vote, now) !== undefined,
   };
+}
+
+/** The stake positions a wallet still needs to challenge and then vote: none, one or both. */
+export function positionsToLock(have: readonly { stake: bigint }[], t: { create: bigint; vote: bigint }): bigint[] {
+  const amounts: bigint[] = [];
+  if (!have.some((x) => x.stake >= t.create)) amounts.push(CLAIM_DISPUTE);
+  if (!have.some((x) => x.stake >= t.vote && x.stake !== CLAIM_DISPUTE)) amounts.push(CLAIM_VOTE);
+  return amounts;
 }

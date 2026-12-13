@@ -14,12 +14,13 @@ import {
 import { build, chainNow, slotStart } from "../src/context.js";
 import { dispute, expire, overdueAfter } from "../src/court.js";
 import { endProposalParts } from "@contracts-library/meshjs";
-import { acceptDraft, endVoting, phases, proposalAddress, tally } from "../src/dao.js";
+import { acceptDraft, createStakePosition, endVoting, findPositions, phases, proposalAddress, tally } from "../src/dao.js";
 import {
   answer,
   ask,
   cancelAsk,
   finaliseUnchallenged,
+  keyHashOf,
   payerAddress,
   requireQuestion,
 } from "../src/questions.js";
@@ -140,6 +141,25 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const [position] = await stakePositions(w, 100n);
     const now = at + ANSWER_WINDOW - ctx.timing.disputeLeadMs + 500;
     await expect(dispute(ctx, w.actors.judge, id, position!, now)).rejects.toThrow(/too late to challenge/);
+  });
+
+  it("two_stake_positions_build_at_once_on_outputs_set_apart_for_them", async () => {
+    const w = await world();
+    const ctx = ctxOf(w);
+    const me = await payerAddress(ctx, w.actors.judge);
+    const before = (await findPositions(ctx, keyHashOf(me))).length;
+    // everything is built before anything is sent, as the app does for one press
+    const prepare = await ctx.builder.build(
+      [output({ label: "seed", address: me, value: { lovelace: 10_000_000n } }), output({ label: "seed", address: me, value: { lovelace: 10_000_000n } })],
+      { payer: w.actors.judge },
+    );
+    const seeds = prepare.outputs.filter((o) => o.label === "seed").map((o) => ({ txHash: o.txHash, outputIndex: o.outputIndex }));
+    const first = await createStakePosition(ctx, w.actors.judge, 100n, [prepare], seeds.slice(1));
+    const second = await createStakePosition(ctx, w.actors.judge, 200n, [prepare, first.built], []);
+    for (const [i, b] of [prepare, first.built, second.built].entries()) await env.send(b, `lock ${i + 1}`);
+    const after = await findPositions(ctx, keyHashOf(me));
+    expect(after.length).toBe(before + 2);
+    expect(after.map((p) => p.stake)).toEqual(expect.arrayContaining([100n, 200n]));
   });
 
   it("dispute_with_too_little_stake_fails", async () => {
