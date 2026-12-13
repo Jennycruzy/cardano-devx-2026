@@ -4,6 +4,8 @@
 
 [![test](https://github.com/Jennycruzy/standing-answer/actions/workflows/test.yml/badge.svg)](https://github.com/Jennycruzy/standing-answer/actions/workflows/test.yml)
 
+**Open in seconds:** [standing-answer.vercel.app](https://standing-answer.vercel.app) (no wallet extension: the app makes a test wallet and the faucet fills it) · [Replay a faked result](https://standing-answer.vercel.app/app/replay) · [Live board](https://standing-answer.vercel.app/app) · [Every court run on record](deployments/preprod-court-runs.json)
+
 For reviewers: [JUDGES.md](JUDGES.md) is a 10-minute path, [CLAIMS.md](CLAIMS.md) lists every claim and how to check it, [FEEDBACK.md](FEEDBACK.md) holds our notes on the tools.
 
 Two people bet ADA on a public fact. Whoever is wrong pays, and no single key decides who was right. The answer is posted with a bond, anyone can challenge it inside a time window, and a vote of the ContractsLibrary DAO settles a challenge. The bet reads the final answer and pays out by itself.
@@ -20,7 +22,7 @@ A moment from the app: Ama and Kofi disagree about whether ADA will close above 
 
 ## Links
 
-- Live app (Cardano preprod, no wallet extension needed): https://bet.38-49-216-59.sslip.io/
+- Live app (Cardano preprod, no wallet extension needed): https://standing-answer.vercel.app (same app also at https://bet.38-49-216-59.sslip.io/)
 - Replay a faked result: https://bet.38-49-216-59.sslip.io/app/replay
 - Live board kept by the keeper: https://bet.38-49-216-59.sslip.io/app
 - CI (build, every test, and the devnet end-to-end run): [test workflow](https://github.com/Jennycruzy/standing-answer/actions/workflows/test.yml)
