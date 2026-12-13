@@ -1,6 +1,7 @@
 import type { AnswerDatum } from "@off/data";
 import type { Poll } from "@off/dao";
 import { phases, winnerOf } from "@off/dao";
+import { PUBLIC_TIMING } from "@off/context";
 
 // Where a question is in its life, and which buttons that allows. Pure: the
 // page passes in the clock and what it read from chain.
@@ -24,6 +25,23 @@ export type Phase =
  * clock by a minute, so a step is ready only once the chain has reached it.
  */
 export const SKEW_MS = 0;
+
+/**
+ * Challenges stop this long before the challenge window shuts: a challenge
+ * must reach a block before the window's end, and preprod makes a block about
+ * every 20 seconds.
+ */
+export const CHALLENGE_LEAD_MS = PUBLIC_TIMING.disputeLeadMs;
+
+/** The last moment to press Challenge on an answered question, or undefined if it is not answered. */
+export function challengeBy(datum: AnswerDatum): number | undefined {
+  const { state, terms } = datum;
+  return state.kind === "answered" ? state.at + terms.answerWindow - CHALLENGE_LEAD_MS : undefined;
+}
+
+/** What the page says once it is too late to challenge. */
+export const TOO_LATE_TO_CHALLENGE =
+  "Too late to challenge this one: a challenge has to reach a block before the window shuts, so challenges stop a minute before the end.";
 
 export function phaseOf(datum: AnswerDatum, poll: Poll | undefined, wallNow: number, skew = SKEW_MS): Phase {
   const now = wallNow - skew;
@@ -78,6 +96,10 @@ export type ActionContext = {
   now: number;
   /** bets can be taken from here: the question can no longer be taken back */
   cancelBy: number;
+  /** the last moment a challenge can still reach a block in time */
+  challengeBy?: number;
+  /** the browser's clock: a challenge's validity starts from it, and the chain's last block can lag it */
+  wallNow?: number;
   answerBy: number;
 };
 
@@ -123,11 +145,12 @@ export function actionsFor(c: ActionContext, poll?: Poll): ActionView[] {
     out.push({ id: "answer", label: "Answer and post the bond", enabled: c.signer, why: noWallet });
   }
   if (c.phase === "challengeable") {
+    const inTime = c.challengeBy === undefined || Math.max(c.now, c.wallNow ?? c.now) < c.challengeBy;
     out.push({
       id: "challenge",
       label: "Challenge this answer",
-      enabled: c.signer && !c.isAnswerer,
-      why: noWallet ?? need(!c.isAnswerer, "You gave this answer."),
+      enabled: c.signer && !c.isAnswerer && inTime,
+      why: need(inTime, TOO_LATE_TO_CHALLENGE) ?? noWallet ?? need(!c.isAnswerer, "You gave this answer."),
     });
   }
   if (c.phase === "court-voting") {
@@ -172,6 +195,7 @@ export function deadlineOf(
   datum: AnswerDatum,
   poll: Poll | undefined,
   phase: Phase,
+  now?: number,
 ): { label: string; at: number; total: number } | null {
   const { state, question, terms } = datum;
   switch (phase) {
@@ -180,7 +204,14 @@ export function deadlineOf(
     case "answerable":
       return { label: "last moment to answer", at: question.answerBy, total: Math.max(question.answerBy - question.eventTime, 1) };
     case "challengeable":
-      return state.kind === "answered" ? { label: "challenge window", at: state.at + terms.answerWindow, total: terms.answerWindow } : null;
+      if (state.kind !== "answered") return null;
+      {
+        const end = state.at + terms.answerWindow;
+        const by = end - CHALLENGE_LEAD_MS;
+        return now === undefined || now < by
+          ? { label: "left to challenge", at: by, total: terms.answerWindow - CHALLENGE_LEAD_MS }
+          : { label: "too late to challenge; the window shuts", at: end, total: CHALLENGE_LEAD_MS };
+      }
     case "court-draft": {
       if (!poll) return null;
       const { draftEnd } = phases(poll.datum);

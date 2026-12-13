@@ -21,8 +21,14 @@ import { type ProtocolParams, type ProtocolScripts } from "./scripts.js";
 export type Timing = {
   /** Answering and cancelling an open question. */
   answerTtlMs: number;
-  /** Opening a dispute: the poll starts when this ends. */
+  /** Opening a dispute: the poll starts when this ends, or when the challenge window shuts if that is sooner. */
   disputeTtlMs: number;
+  /**
+   * A challenge is refused this long before the challenge window shuts: it
+   * needs that much time to reach a block before the window's end, which is
+   * also the last moment its validity can run to.
+   */
+  disputeLeadMs: number;
   /** Taking an offered bet. */
   takeTtlMs: number;
   /** Proposing new terms. */
@@ -37,6 +43,7 @@ export type Timing = {
 export const PUBLIC_TIMING: Timing = {
   answerTtlMs: 240_000,
   disputeTtlMs: 180_000,
+  disputeLeadMs: 60_000,
   takeTtlMs: 240_000,
   proposeTtlMs: 240_000,
   takeLeadMs: 600_000,
@@ -47,6 +54,7 @@ export const PUBLIC_TIMING: Timing = {
 export const LOCAL_TIMING: Timing = {
   answerTtlMs: 30_000,
   disputeTtlMs: 8_000,
+  disputeLeadMs: 2_000,
   takeTtlMs: 30_000,
   proposeTtlMs: 120_000,
   takeLeadMs: 0,

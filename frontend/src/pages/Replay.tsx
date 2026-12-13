@@ -115,7 +115,7 @@ function Run({ q, others, pick, snapshot, protocol, now }: { q: QuestionUtxo; ot
   const s = datum.state;
   const poll = pollOf(snapshot, q);
   const phase = phaseOf(datum, poll, snapshot.chainTime);
-  const dl = deadlineOf(datum, poll, phase);
+  const dl = deadlineOf(datum, poll, phase, now);
   const funded = (w.balances?.lovelace ?? 0n) > 0n;
   const [locked, setLocked] = useState(false);
   useEffect(() => {

@@ -68,7 +68,8 @@ export function explain(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   if (/insufficient|not enough|balance/i.test(text)) return "Not enough test ADA in this wallet for that. Use Get test ADA.";
   if (/user declined|declined|rejected|cancel/i.test(text) && /sign|user/i.test(text)) return "Signing was cancelled.";
-  if (/script evaluation failed|Error evaluated/i.test(text)) return "That step is not allowed yet: its time has not come on chain, or someone else has just done it. Wait a minute and try again.";
+  if (/too late to challenge/i.test(text)) return "Too late to challenge this one: a challenge has to reach a block before the window shuts, so challenges stop a minute before the end. A new wrong answer comes along every few minutes.";
+  if (/script evaluation failed|Error evaluated/i.test(text)) return "The chain's rules refused that step right now. Its time slot may have shut, or not opened yet, or someone else may have just done it. Refresh the page, look at the timer, and try again.";
   if (/^not in a block before/i.test(text)) return "The count window shut before the chain took the count. The court closes without a result.";
   if (/a tally needs at least one vote/i.test(text)) return "The votes were already counted. Run the next step again.";
   if (/OutsideValidityIntervalUTxO/.test(text)) return "Your clock and the chain disagree by a few seconds. Try again.";

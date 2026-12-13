@@ -113,7 +113,33 @@ describe.skipIf(STORE_URL !== "")("builders refuse what the protocol refuses", (
     const at = await answerAs(w, id, "yes");
     const [position] = await stakePositions(w, 100n);
     env.sim.advanceTo(at + ANSWER_WINDOW + 5_000);
-    await failsWith("dispute after the window", /script evaluation failed: Spend\[\d\] failed/, dispute(ctx, w.actors.judge, id, position!));
+    // the validator's own refusal is covered by the on-chain tests; the builder stops it first, in plain words
+    await failsWith("dispute after the window", /too late to challenge/, dispute(ctx, w.actors.judge, id, position!));
+  });
+
+  it("a_dispute_with_less_than_its_dispute_window_left_still_lands", async () => {
+    const w = await world();
+    const ctx = ctxOf(w);
+    const id = await askNow(w);
+    const at = await answerAs(w, id, "yes");
+    const [position] = await stakePositions(w, 100n);
+    // less time left than the dispute window: the validity must stop before the window shuts
+    env.sim.advanceTo(at + ANSWER_WINDOW - ctx.timing.disputeTtlMs / 2);
+    const { built, pollId } = await dispute(ctx, w.actors.judge, id, position!);
+    await env.send(built, "dispute");
+    const poll = await pollOf(w, pollId);
+    expect(poll.datum.startTime).toBeLessThan(at + ANSWER_WINDOW);
+    expect((await requireQuestion(ctx, id)).datum.state.kind).toBe("disputed");
+  });
+
+  it("a_dispute_too_close_to_the_window_end_is_refused_in_plain_words", async () => {
+    const w = await world();
+    const ctx = ctxOf(w);
+    const id = await askNow(w);
+    const at = await answerAs(w, id, "yes");
+    const [position] = await stakePositions(w, 100n);
+    const now = at + ANSWER_WINDOW - ctx.timing.disputeLeadMs + 500;
+    await expect(dispute(ctx, w.actors.judge, id, position!, now)).rejects.toThrow(/too late to challenge/);
   });
 
   it("dispute_with_too_little_stake_fails", async () => {

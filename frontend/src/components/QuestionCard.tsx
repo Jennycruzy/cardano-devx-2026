@@ -19,7 +19,7 @@ export function QuestionCard({ q, snapshot, now }: { q: QuestionUtxo; snapshot: 
   const lead = 600_000; // the app's offer lead (the SDK's public timing)
   const poll = pollOf(snapshot, q);
   const phase = phaseOf(q.datum, poll, snapshot.chainTime);
-  const dl = deadlineOf(q.datum, poll, phase);
+  const dl = deadlineOf(q.datum, poll, phase, now);
   const offers = offersOn(snapshot, q.id, now);
   const side = (s: "yes" | "no") => {
     const mine = offers.filter((o) => o.datum.side === s);

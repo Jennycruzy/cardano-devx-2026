@@ -12,7 +12,7 @@ import type { Protocol } from "../chain/protocol";
 import type { Snapshot } from "../chain/snapshot";
 import { offersOn } from "../chain/snapshot";
 import { courtReady } from "../lib/positions";
-import { actionsFor, phaseOf, type ActionId } from "../lib/phase";
+import { actionsFor, challengeBy, phaseOf, TOO_LATE_TO_CHALLENGE, type ActionId } from "../lib/phase";
 import { ada, adaInput, parseAda, short } from "../lib/format";
 import { Act, Chip, TxLink, useToast } from "./ui";
 
@@ -81,6 +81,8 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
     now: snapshot.chainTime,
     cancelBy: datum.question.cancelBy,
     answerBy: datum.question.answerBy,
+    challengeBy: challengeBy(datum),
+    wallNow: now,
   }, poll);
   const has = (id: ActionId) => list.find((a) => a.id === id);
   const why = (id: ActionId) => has(id)?.why;
@@ -195,6 +197,7 @@ export function QuestionActions({ q, poll, snapshot, protocol, now }: {
               <p className="small muted">Challenging adds a bond of {ada(datum.terms.bond)} next to the answerer's. The court votes. The side that is right takes both bonds.</p>
               <Act kind="no" onError={setCourtErr} disabled={!has("challenge")!.enabled || !ready.challenge} title={why("challenge") ?? challengeBlock ?? undefined} onClick={async () => { if (env) { await act.challengeAnswer(env, q.id); say("Challenged. The court is open for votes."); } }}>Challenge this answer</Act>
               {has("challenge")!.enabled && challengeBlock && <p className="small muted" style={{ marginTop: 8 }}>{challengeBlock}</p>}
+              {!has("challenge")!.enabled && why("challenge") === TOO_LATE_TO_CHALLENGE && <p className="small" role="status" style={{ marginTop: 8 }}>{TOO_LATE_TO_CHALLENGE}</p>}
             </div>
           )}
           {has("vote") && poll && (

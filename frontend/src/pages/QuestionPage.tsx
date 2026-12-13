@@ -61,7 +61,7 @@ function View({ q, protocol, snapshot, now }: { q: QuestionUtxo; protocol: Proto
   const { question, terms, state } = datum;
   const poll = pollOf(snapshot, q);
   const phase = phaseOf(datum, poll, snapshot.chainTime);
-  const dl = deadlineOf(datum, poll, phase);
+  const dl = deadlineOf(datum, poll, phase, now);
   const txs = useTxHistory(protocol, q.id, state.kind + q.utxo.input.txHash);
   const steps = timelineOf(state);
   const courtTx = useCourtTx(protocol, txs, state.kind === "final" && state.how === "court");

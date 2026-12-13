@@ -59,7 +59,7 @@ export async function dispute(
   // The court's own settings decide the poll, not what this client was told.
   const court = decodeCourtSettings((await findCourtSettings(ctx)).output.plutusData!);
   assertTimingFits(ctx.timing, terms, court.timings);
-  const startTime = slotStart(ctx.builder, t + ctx.timing.disputeTtlMs);
+  const startTime = disputeUntil(ctx, t, state.at + terms.answerWindow);
   const pollId = nftNameFromRef({
     txHash: position.utxo.input.txHash,
     outputIndex: position.utxo.input.outputIndex,
@@ -113,6 +113,23 @@ export async function dispute(
   );
   assertPollAda(built, pollId);
   return { built, pollId };
+}
+
+/**
+ * The upper end of a challenge's validity, which is also when its poll
+ * starts. The validator takes a challenge only if that end is strictly before
+ * `windowEnd`, so it is the dispute window or the last slot before the
+ * window shuts, whichever is sooner. With less than the lead time left there
+ * is no time for a block to take it, and the challenge is refused here.
+ */
+export function disputeUntil(ctx: ProtocolContext, now: number, windowEnd: number): number {
+  const left = windowEnd - now;
+  if (left < ctx.timing.disputeLeadMs) {
+    throw new Error(
+      `too late to challenge: the challenge window shuts in ${Math.max(0, Math.ceil(left / 1000))} s, too soon for a block to take the challenge`,
+    );
+  }
+  return slotStart(ctx.builder, Math.min(now + ctx.timing.disputeTtlMs, windowEnd - 1));
 }
 
 /** The most ada a poll output may hold (the validator's own cap). */

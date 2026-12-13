@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnswerDatum } from "@off/data";
 import type { Poll } from "@off/dao";
-import { actionsFor, type ActionContext, deadlineOf, nextStepLabel, PHASE_LABEL, phaseOf } from "./phase";
+import { actionsFor, type ActionContext, CHALLENGE_LEAD_MS, challengeBy, deadlineOf, nextStepLabel, PHASE_LABEL, phaseOf, TOO_LATE_TO_CHALLENGE } from "./phase";
 
 const T0 = 1_800_000_000_000;
 const terms = { answerWindow: 600_000, bond: 5_000_000n, maxCourt: 700_000 };
@@ -96,13 +96,40 @@ describe("actionsFor", () => {
 describe("deadlineOf", () => {
   it("counts down to the end of the window it is in", () => {
     const answered = datum({ kind: "answered", at: T0 });
-    expect(deadlineOf(answered, undefined, "challengeable")).toMatchObject({ at: T0 + 600_000, total: 600_000 });
+    expect(deadlineOf(answered, undefined, "challengeable")).toMatchObject({ at: T0 + 600_000 - CHALLENGE_LEAD_MS, total: 600_000 - CHALLENGE_LEAD_MS, label: "left to challenge" });
     const d = datum({ kind: "disputed", proposalId: "p" });
     expect(deadlineOf(d, pollWith({ kind: "Voting" }), "court-voting")).toMatchObject({ at: T0 + 480_000, total: 180_000 });
   });
   it("has no clock once settled or when a step is due", () => {
     expect(deadlineOf(datum({ kind: "final" }), undefined, "final")).toBeNull();
     expect(deadlineOf(datum({ kind: "answered", at: T0 }), undefined, "closable")).toBeNull();
+  });
+});
+
+describe("the end of the challenge window", () => {
+  const answered = datum({ kind: "answered", at: T0 });
+  const end = T0 + 600_000;
+  const at = (now: number, wallNow?: number) =>
+    actionsFor(ctx({ phase: "challengeable", now, wallNow, challengeBy: challengeBy(answered) })).find((a) => a.id === "challenge")!;
+  it("stops challenges a minute before the window shuts, so the last one can still reach a block", () => {
+    expect(CHALLENGE_LEAD_MS).toBe(60_000);
+    expect(challengeBy(answered)).toBe(end - 60_000);
+    expect(at(end - 179_000).enabled).toBe(true);
+    expect(at(end - 60_001).enabled).toBe(true);
+    expect(at(end - 60_000).enabled).toBe(false);
+    expect(at(end - 60_000).why).toBe(TOO_LATE_TO_CHALLENGE);
+    expect(at(end - 1).enabled).toBe(false);
+  });
+  it("reads the later of the chain's clock and the browser's", () => {
+    expect(at(end - 120_000, end - 30_000).enabled).toBe(false);
+    expect(at(end - 120_000, end - 90_000).enabled).toBe(true);
+  });
+  it("counts down to the last moment to challenge, then to the window's end", () => {
+    expect(deadlineOf(answered, undefined, "challengeable", end - 100_000)).toMatchObject({ at: end - 60_000, label: "left to challenge" });
+    expect(deadlineOf(answered, undefined, "challengeable", end - 30_000)).toMatchObject({ at: end, total: 60_000, label: "too late to challenge; the window shuts" });
+  });
+  it("has no cutoff for a question that is not answered", () => {
+    expect(challengeBy(datum({ kind: "open" }))).toBeUndefined();
   });
 });
 
