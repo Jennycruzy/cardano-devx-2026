@@ -445,7 +445,7 @@ Terms new questions are asked under (set at launch, [`off-chain/scripts/deploy.t
 | Longest court | 16 minutes (draft 10, voting 3, counting 2, plus one minute) |
 | Bet fee | 1% (100 basis points); a fee under 1.2 ADA is waived |
 | Court thresholds | create 100, cosign 50, accept 100, vote 50, execute 150 (court token units) |
-| Settings apply delay | 24 hours; changes touch new questions only. The bond went from 5 to 100 ADA: proposed in [`2bfb6663e8…58a857`](https://preprod.cardanoscan.io/transaction/2bfb6663e847faa3e3ef084ec1d3b0ee76d54c06014553889d750af62858a857), applied in [`0a5bdfdb83…6d55f5`](https://preprod.cardanoscan.io/transaction/0a5bdfdb830be6989dbde1a81ff40251a2e15af4a3af47ee4debdba5d86d55f5). Moving the sink to the address with no spending path was proposed in [`fe506584de…88327b`](https://preprod.cardanoscan.io/transaction/fe506584deeb0fd66592ae969dde8fae852d6e81aa5cea0a9d1596226888327b) and applies after 13 December 2026 10:05 UTC |
+| Settings apply delay | 24 hours; changes touch new questions only. The bond went from 5 to 100 ADA: proposed in [`2bfb6663e8…58a857`](https://preprod.cardanoscan.io/transaction/2bfb6663e847faa3e3ef084ec1d3b0ee76d54c06014553889d750af62858a857), applied in [`0a5bdfdb83…6d55f5`](https://preprod.cardanoscan.io/transaction/0a5bdfdb830be6989dbde1a81ff40251a2e15af4a3af47ee4debdba5d86d55f5). Moving the sink to the address with no spending path was proposed in [`fe506584de…88327b`](https://preprod.cardanoscan.io/transaction/fe506584deeb0fd66592ae969dde8fae852d6e81aa5cea0a9d1596226888327b) and applied in [`7b1dc74f22…5c07a9`](https://preprod.cardanoscan.io/transaction/7b1dc74f22161579964faede381d0efa425d8711d377145d83b4cb629a5c07a9) on 13 December 2026 |
 
 ## Limits
 
